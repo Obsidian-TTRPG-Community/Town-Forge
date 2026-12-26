@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-26
+
+**Your existing maps do not change.** To redraw an old map from the panel exactly as it
+was, set Map version to 1 first.
+
 ### Added
 
 - **Map versions.** A block can now say which generator draws it with `engine: 1` or

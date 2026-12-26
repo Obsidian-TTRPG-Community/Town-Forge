@@ -4,7 +4,8 @@ import { engineFor, LATEST_ENGINE, MAP_SIZE_BY_SIZE, ORIGINAL_ENGINE } from "../
 import { corners, Shore } from "../src/engine2/shore";
 import { setEngineLine } from "../src/upgrade";
 import golden from "./engine1.fingerprints.json";
-import { cases, digest, fingerprint, optsFor, SIZES } from "./fingerprint";
+import released2 from "./engine2.fingerprints.json";
+import { cases, cases2, digest, fingerprint, optsFor, SIZES } from "./fingerprint";
 
 const mapSize = (s: string) => (MAP_SIZE_BY_SIZE as Record<string, number>)[s];
 const v1 = engineFor(1), v2 = engineFor(2);
@@ -16,6 +17,11 @@ test("engine 1 draws every existing map exactly as 1.2.4 did", () => {
   assert.equal(all.length, Object.keys(known).length);
   const moved = all.filter((c) => fingerprint(v1 as any, c, mapSize) !== known[c.id]).map((c) => c.id);
   assert.deepEqual(moved, []);
+});
+test("engine 2 draws every map exactly as 1.3.0 did", () => {
+  const all = cases2(), known = released2 as Record<string, string>;
+  assert.equal(all.length, Object.keys(known).length);
+  assert.deepEqual(all.filter((c) => fingerprint(v2 as any, c, mapSize) !== known[c.id]).map((c) => c.id), []);
 });
 test("a map with no version, or a nonsense one, is engine 1", () => {
   assert.equal(engineFor(undefined), v1); assert.equal(engineFor(0), v1); assert.equal(engineFor(99), v1);

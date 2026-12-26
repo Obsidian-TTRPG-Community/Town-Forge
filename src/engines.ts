@@ -2,8 +2,8 @@
  * Which generator draws a map.
  *
  * A map block without an `engine` line was written before there was a choice, so
- * it is engine 1, now and always. New maps say `engine: 2`. When engine 2 has been
- * released, it is frozen as well, and the next change to a layout is engine 3.
+ * it is engine 1, now and always. New maps say `engine: 2`. Engine 2 was released in
+ * 1.3.0 and is frozen as well: the next change to how maps look is engine 3.
  */
 import { generateFull as full1 } from "./engine1/generate";
 import { generateLandscape } from "./engine1/landscape";

@@ -31,6 +31,18 @@ export function cases(): Case[] {
   return out;
 }
 
+/** Engine 2 was released in 1.3.0: a spread of its maps, with and without an extent. */
+export function cases2(): Case[] {
+  const out: Case[] = [];
+  for (const t of TERRAINS) for (const s of SIZES) for (const [seed, extent] of [["frostkey", undefined], ["ashwick", "auto"], ["gan-3", "large"]] as const)
+    out.push({ id: `${t}/${s}/${seed}/${extent ?? "none"}`, terrain: t, seed, opts: optsFor(s, {}, extent ? { extent } : {}) });
+  const variants: [string, object][] = [["forest-0.5", { forestDensity: 0.5 }], ["forest-2.5", { forestDensity: 2.5 }], ["farms-3", { farmDensity: 3 }],
+    ["all-on", { walls: true, castle: true, cathedral: true, market: true, barracks: true, tower: true }], ["all-off", { walls: false, castle: false, cathedral: false, market: false, barracks: false, tower: false }]];
+  for (const [tag, ov] of variants) for (const t of ["river", "coastal", "inland"]) for (const s of ["town", "city"]) out.push({ id: `${t}/${s}/${tag}`, terrain: t, seed: "frostkey", opts: optsFor(s, ov, { extent: "auto" }) });
+  for (const t of TERRAINS) out.push({ id: `${t}/landscape`, terrain: t, seed: "frostkey", opts: { ...BASE }, landscape: true });
+  return out;
+}
+
 const round = (_k: string, v: unknown) => (typeof v === "number" ? (Number.isFinite(v) ? Math.round(v * 1000) / 1000 + 0 : String(v)) : ArrayBuffer.isView(v) ? undefined : v);
 export const digest = (v: unknown) => createHash("sha256").update(JSON.stringify(v, round) ?? "").digest("hex").slice(0, 16);
 
