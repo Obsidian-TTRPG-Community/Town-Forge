@@ -119,6 +119,8 @@ export interface TownForgeSettings {
   enableZoomMapExport: boolean;
   showTroubleshoot: boolean;
   offerUpgrade: boolean;
+  /** Name scripts the user has agreed to run, word for word. See `scriptToRun`. */
+  allowedNameScripts?: string[];
 }
 
 /**

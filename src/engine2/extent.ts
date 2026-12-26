@@ -34,7 +34,7 @@ const RANGES: Record<string, Range> = {
 
 export function planFor(size: string, extent: Extent | undefined, seed: string): Plan {
   const by = (t: Record<string, number | null>, d: number) => t[size] ?? d;
-  const arm = (ARM_LENGTH_BY_SIZE as Record<string, number | null>)[size] ?? null;
+  const arm = ARM_LENGTH_BY_SIZE[size] ?? null;
   const zone = by(ZONE_RADIUS_BY_SIZE, 150), r = RANGES[size];
   if (!r || !extent || extent === "classic") return { zone, lanes: by(SUB_ROAD_COUNT_BY_SIZE, 2), houses: by(HOUSE_TARGET_BY_SIZE, 15), arm, grown: false };
   const rng = makeSeekableRng(hash32(`${seed}:extent`));

@@ -123,7 +123,7 @@ When enabled, **Export to TTRPG Tools: Maps** creates, inside your configured ex
 
 Each **pin type** controls a category of marker: what building it anchors to (or whether it scatters across houses), how many appear, how they're named, the note type and template they use, the icon, and the map layer. You can edit pin types in settings, add your own, or edit them all as JSON.
 
-Names come from either built-in word lists or a **custom JS hook**. A hook can return a plain string (the name), or `{ name, subtype }` to set both — useful for keeping a place's name and its kind in sync. Hooks have `app`, `api`, `seed`, `town`, `type`, `index`, and `subtypes` in scope.
+Names come from either built-in word lists or a **custom JS hook**. A hook can return a plain string (the name), or `{ name, subtype }` to set both — useful for keeping a place's name and its kind in sync. Hooks have `app`, `api`, `seed`, `town`, `type`, `index`, and `subtypes` in scope. A hook that arrives in pasted JSON won't run until you press **Allow this script** next to it, since a hook can read and change anything in your vault.
 
 #### Templates
 

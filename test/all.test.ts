@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { engineFor, LATEST_ENGINE, MAP_SIZE_BY_SIZE, ORIGINAL_ENGINE } from "../src/engines";
 import { corners, Shore } from "../src/engine2/shore";
+import { isHeld, parsePinTypesJson, scriptToRun, scriptsIn } from "../src/pintypes";
 import { setEngineLine } from "../src/upgrade";
 import golden from "./engine1.fingerprints.json";
 import released2 from "./engine2.fingerprints.json";
@@ -92,4 +93,15 @@ test("upgrading a note changes one line and nothing else", () => {
   // Another map's engine line further down must be left alone.
   const two = "```town-forge\nseed: a\n```\n```town-forge\nengine: 1\n```";
   assert.equal(setEngineLine(two, 0, 2, 2), "```town-forge\nengine: 2\nseed: a\n```\n```town-forge\nengine: 1\n```");
+});
+
+test("a name script from pasted settings doesn't run until it is allowed", () => {
+  const js = 'return "Bree"';
+  const { types } = parsePinTypesJson(JSON.stringify([{ noteType: "Inn", nameMode: "js", nameJs: js, allowed: true, allowedNameScripts: [js] }]));
+  const inn = types![0];
+  assert.ok(isHeld(inn, []));
+  assert.equal(scriptToRun(inn, []), "");
+  assert.equal(scriptToRun(inn, scriptsIn(types!)), js);
+  assert.equal(scriptToRun({ ...inn, nameJs: js + " " }, [js]), "", "an edited script needs asking about again");
+  assert.equal(scriptToRun({ ...inn, nameMode: "builtin" }, [js]), "");
 });

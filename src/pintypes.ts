@@ -134,3 +134,18 @@ export function toStrArr(v: unknown, fallback: string[]): string[] {
 export function pinTypesToJson(types: PinType[]) {
   return JSON.stringify(types, null, 2);
 }
+
+/*
+ * A name script is code with the run of the vault, and pin types get shared. So a
+ * script that arrives by pasted JSON doesn't run until the user allows it. What is
+ * remembered is the script's exact text: changing a word of it asks again, and
+ * nothing in the JSON itself can claim to be allowed.
+ */
+export const scriptsIn = (types: PinType[]): string[] => types.map((t) => t.nameJs ?? "").filter((js) => js.trim() !== "");
+export function isHeld(t: PinType, allowed: string[]): boolean {
+  return t.nameMode === "js" && !!t.nameJs?.trim() && !allowed.includes(t.nameJs);
+}
+/** The script to name this pin with, or "" to use the built-in word lists. */
+export function scriptToRun(t: PinType, allowed: string[]): string {
+  return t.nameMode === "js" && t.nameJs?.trim() && !isHeld(t, allowed) ? t.nameJs : "";
+}

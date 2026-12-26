@@ -1,6 +1,7 @@
 import { ItemView, MarkdownView, Notice, TFile, normalizePath } from "obsidian";
 import type { WorkspaceLeaf } from "obsidian";
 import { buildMarkersFile, builtinName, collectSlots } from "./markers";
+import { isHeld, scriptToRun } from "./pintypes";
 import { engineFor, LATEST_ENGINE, MAP_SIZE_BY_SIZE, ORIGINAL_ENGINE } from "./engines";
 import { LANDSCAPE_BASE_DISTANCE, SIZE_BASE_DISTANCE } from "./main";
 import { EXTENTS } from "./engine2/extent";
@@ -70,6 +71,7 @@ export const TownForgePreviewView = class extends ItemView {
   getShowTroubleshoot: () => boolean;
   getScaleMultiplier: () => number;
   getDistanceUnit: () => string;
+  getAllowedNameScripts: () => string[];
 
   // Elements kept for later mutation (show/hide, value updates, redraw).
   canvas: HTMLCanvasElement;
@@ -86,7 +88,7 @@ export const TownForgePreviewView = class extends ItemView {
   landmarksRowEl: HTMLDivElement;
   landmarksSection: HTMLDivElement;
 
-  constructor(leaf: WorkspaceLeaf, getExportFolder?: () => string, getTemplateFolder?: () => string, getPinTypes?: () => PinType[], getOpenAfterExport?: () => boolean, getGroupNotesByType?: () => boolean, getEnableZoomMapExport?: () => boolean, getShowTroubleshoot?: () => boolean, getScaleMultiplier?: () => number, getDistanceUnit?: () => string) {
+  constructor(leaf: WorkspaceLeaf, getExportFolder?: () => string, getTemplateFolder?: () => string, getPinTypes?: () => PinType[], getOpenAfterExport?: () => boolean, getGroupNotesByType?: () => boolean, getEnableZoomMapExport?: () => boolean, getShowTroubleshoot?: () => boolean, getScaleMultiplier?: () => number, getDistanceUnit?: () => string, getAllowedNameScripts?: () => string[]) {
     super(leaf);
     this.state = {
       engine: LATEST_ENGINE,
@@ -130,6 +132,7 @@ export const TownForgePreviewView = class extends ItemView {
     this.getShowTroubleshoot = getShowTroubleshoot ?? (() => false);
     this.getScaleMultiplier = getScaleMultiplier ?? (() => 1);
     this.getDistanceUnit = getDistanceUnit ?? (() => "miles");
+    this.getAllowedNameScripts = getAllowedNameScripts ?? (() => []);
   }
   getViewType() {
     return TOWN_FORGE_VIEW;
@@ -512,7 +515,7 @@ export const TownForgePreviewView = class extends ItemView {
     const s = this.state;
     const edges = s.edgesAuto ? "auto" : (["N", "E", "S", "W"] as Edge[]).filter((e) => s.edges[e]).join("") || "none";
     const lines = [
-      "Town Forge \u2014 config for support (v1.0.3)",
+      `Town Forge \u2014 config for support (v${this.app.plugins?.manifests?.["town-forge"]?.version ?? "unknown"})`,
       `engine: ${s.engine}`,
       `terrain: ${s.terrain}`,
       `mode: ${s.mode}`,
@@ -584,10 +587,10 @@ export const TownForgePreviewView = class extends ItemView {
       const base = this.sanitizeName(this.state.name || this.state.seed).replace(/\s+/g, "-").toLowerCase();
       const root = (this.getExportFolder() || "Maps").replace(/^\/+|\/+$/g, "");
       await this.ensureFolder(root);
-      let path = (0, normalizePath)(`${root}/${base}-${this.state.terrain}.png`);
+      let path = normalizePath(`${root}/${base}-${this.state.terrain}.png`);
       let i = 1;
       while (this.app.vault.getAbstractFileByPath(path)) {
-        path = (0, normalizePath)(`${root}/${base}-${this.state.terrain}-${i}.png`);
+        path = normalizePath(`${root}/${base}-${this.state.terrain}-${i}.png`);
         i++;
       }
       await this.app.vault.createBinary(path, buf);
@@ -680,6 +683,9 @@ export const TownForgePreviewView = class extends ItemView {
         msg += ` \xB7 ${bits.join(", ")}`;
       }
       new Notice(msg);
+      const held = this.getPinTypes().filter((t) => t.enabled && isHeld(t, this.getAllowedNameScripts())).map((t) => t.noteType);
+      if (this.lastFullScene && held.length)
+        new Notice(`Town Forge: used built-in names for ${held.join(", ")}. Their name scripts are waiting for you to allow them in settings.`, 10000);
       if (this.getOpenAfterExport()) {
         try {
           const file = this.app.vault.getAbstractFileByPath(notePath);
@@ -711,9 +717,9 @@ export const TownForgePreviewView = class extends ItemView {
     const candidates = this.templateCandidates(buildingType);
     for (const fname of candidates) {
       const file = this.app.vault.getAbstractFileByPath(`${tf}/${fname}`);
-      if (file && "extension" in file) {
+      if (file instanceof TFile) {
         try {
-          return await this.app.vault.read(file as TFile);
+          return await this.app.vault.read(file);
         } catch {
           // Ignored: unreadable — fall through and try the next candidate.
         }
@@ -813,9 +819,10 @@ ${body}`;
       }
       let name = "";
       let subtype = "";
-      if (t.nameMode === "js" && t.nameJs && t.nameJs.trim()) {
+      const script = scriptToRun(t, this.getAllowedNameScripts());
+      if (script) {
         try {
-          const r = await this.runNameHook(t.nameJs, { seed: slot.seed, town, type: t.noteType, index: slot.index, subtypes: t.subtypes ?? [] });
+          const r = await this.runNameHook(script, { seed: slot.seed, town, type: t.noteType, index: slot.index, subtypes: t.subtypes ?? [] });
           name = r.name;
           subtype = r.subtype;
         } catch {
@@ -860,17 +867,17 @@ ${body}`;
       "index",
       "subtypes",
       `"use strict"; return (async () => { ${/\breturn\b/.test(body) ? body : `return (${body});`} })();`
-    );
+    ) as (...args: unknown[]) => Promise<unknown>;
     const out = await Promise.race([
       Promise.resolve(fn(app, api, ctx.seed, ctx.town, ctx.type, ctx.index, ctx.subtypes)),
       new Promise((_, rej) => window.setTimeout(() => rej(new Error("name hook timed out after 5s")), 5e3))
     ]);
     if (out && typeof out === "object" && !Array.isArray(out)) {
-      const name = String(out.name ?? "").trim();
-      const subtype = String(out.subtype ?? "").trim();
+      const name = String((out as { name?: string }).name ?? "").trim();
+      const subtype = String((out as { subtype?: string }).subtype ?? "").trim();
       return { name, subtype };
     }
-    return { name: String(out ?? "").trim(), subtype: "" };
+    return { name: String((out as string) ?? "").trim(), subtype: "" };
   }
   // Write one note per place into the map folder.  When grouping is enabled the
   // note goes into a per-type subfolder (<folder>/<NoteType>/), otherwise flat

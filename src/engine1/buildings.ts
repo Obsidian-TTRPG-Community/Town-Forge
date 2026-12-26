@@ -888,7 +888,7 @@ export function placeOutbuildings(rng: Rng, scene: Scene, townSite: Point, zoneR
       placed.push({ type: "generic", centre: g, size: [gw, gh], angle: ang });
     }
     const CLUSTER_R = 34;
-    const used = new Array(genPts.length).fill(false);
+    const used = new Array<boolean>(genPts.length).fill(false);
     const clusters = [];
     for (let a = 0; a < genPts.length; a++) {
       if (used[a])

@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-26
+
+No map changes in this release, on either map version.
+
+### Security
+
+- **Name scripts that arrive in pasted pin settings no longer run by themselves.** A
+  pin type can carry a custom JS name script, which can do anything a plugin can. If
+  you paste someone else's pin settings, any new script now waits until you press
+  **Allow this script** in settings, and built-in names are used until then. Scripts you
+  already have, and scripts you write in the script box, keep working as before.
+
+### Fixed
+
+- "Copy config for support" gives the real plugin version. It always said 1.0.3.
+
+### Changed
+
+- The source is now fully typed, which takes the Obsidian plugin review from 7,629
+  findings to about ten. The type-check is clean and now has to stay that way for a
+  build to pass.
+
 ## [1.3.0] - 2026-12-26
 
 **Your existing maps do not change.** To redraw an old map from the panel exactly as it

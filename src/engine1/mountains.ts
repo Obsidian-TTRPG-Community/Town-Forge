@@ -304,7 +304,7 @@ export function footprintPolygon(field: HeightField, level = 0.04) {
   const segs = contourSegments(field, L);
   if (!segs.length)
     return [];
-  const used = new Array(segs.length).fill(false);
+  const used = new Array<boolean>(segs.length).fill(false);
   const key = (p: Point) => `${Math.round(p.x)},${Math.round(p.y)}`;
   const startMap = /* @__PURE__ */ new Map<string, number[]>();
   for (let i = 0; i < segs.length; i++) {

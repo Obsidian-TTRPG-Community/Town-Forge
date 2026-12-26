@@ -78,6 +78,21 @@
   font-family: monospace;
 }
 
+.tf-s-pin-held {
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+  margin-top: 0.4em;
+  padding: 0.5em 0.75em;
+  border-left: 3px solid var(--text-warning);
+  background: var(--background-secondary);
+  font-size: var(--font-ui-smaller);
+}
+
+.tf-s-pin-held button {
+  flex-shrink: 0;
+}
+
 .tf-s-status-error {
   color: var(--text-error);
 }

@@ -2,7 +2,7 @@ import { Notice, Plugin, PluginSettingTab, Setting, TFile } from "obsidian";
 import type { App, ButtonComponent, CompanionPlugin, FrontMatterCache, MarkdownPostProcessorContext } from "obsidian";
 import { BUILDING_IMAGES, BUILDING_KEY } from "./buildingkey";
 import { TOWN_FORGE_VIEW, TownForgePreviewView } from "./panel";
-import { DEFAULT_PIN_TYPES, newCustomPinType, parsePinTypesJson, pinTypesToJson } from "./pintypes";
+import { DEFAULT_PIN_TYPES, newCustomPinType, isHeld, parsePinTypesJson, pinTypesToJson, scriptsIn } from "./pintypes";
 import { engineFor, LATEST_ENGINE, MAP_SIZE_BY_SIZE, ORIGINAL_ENGINE } from "./engines";
 import { EXTENTS } from "./engine2/extent";
 import { setEngineLine } from "./upgrade";
@@ -98,7 +98,7 @@ export function frontmatterToConfigLines(fm: Record<string, unknown> | null): st
       val = val.join("");
     else if (typeof val === "boolean")
       val = val ? "on" : "off";
-    const text = String(val).trim();
+    const text = `${val as string}`.trim();
     if (text)
       lines.push(`${key}: ${text}`);
   }
@@ -305,7 +305,7 @@ export const TownForgePlugin = class extends Plugin {
         this.renderBlock(source, el, ctx);
       }
     );
-    this.registerView(TOWN_FORGE_VIEW, (leaf) => new TownForgePreviewView(leaf, () => this.tfSettings.exportFolder, () => this.tfSettings.templateFolder, () => this.tfSettings.pinTypes, () => this.tfSettings.openAfterExport, () => this.tfSettings.groupNotesByType, () => this.tfSettings.enableZoomMapExport, () => this.tfSettings.showTroubleshoot, () => this.tfSettings.scaleMultiplier, () => this.tfSettings.distanceUnit));
+    this.registerView(TOWN_FORGE_VIEW, (leaf) => new TownForgePreviewView(leaf, () => this.tfSettings.exportFolder, () => this.tfSettings.templateFolder, () => this.tfSettings.pinTypes, () => this.tfSettings.openAfterExport, () => this.tfSettings.groupNotesByType, () => this.tfSettings.enableZoomMapExport, () => this.tfSettings.showTroubleshoot, () => this.tfSettings.scaleMultiplier, () => this.tfSettings.distanceUnit, () => this.tfSettings.allowedNameScripts ?? []));
     this.addRibbonIcon("map", "Town Forge: open map preview", () => {
       void this.activatePreview();
     });
@@ -317,7 +317,10 @@ export const TownForgePlugin = class extends Plugin {
     this.addSettingTab(new TownForgeSettingTab(this.app, this));
   }
   async loadSettings() {
-    this.tfSettings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    this.tfSettings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData() as Partial<TownForgeSettings> | null);
+    // Scripts already here when this check arrived were working, so they keep working.
+    if (!Array.isArray(this.tfSettings.allowedNameScripts))
+      this.tfSettings.allowedNameScripts = Array.isArray(this.tfSettings.pinTypes) ? scriptsIn(this.tfSettings.pinTypes) : [];
     if (!Array.isArray(this.tfSettings.pinTypes) || this.tfSettings.pinTypes.length === 0) {
       this.tfSettings.pinTypes = DEFAULT_PIN_TYPES.map((t) => ({ ...t }));
     } else {
@@ -379,8 +382,8 @@ export const TownForgePlugin = class extends Plugin {
     for (const [name, content] of Object.entries(TOWN_FORGE_TEMPLATES)) {
       const path = `${folder}/${name}`;
       const existing = vault.getAbstractFileByPath(path);
-      if (existing) {
-        await vault.modify(existing as TFile, content);
+      if (existing instanceof TFile) {
+        await vault.modify(existing, content);
         updated++;
       } else {
         await vault.create(path, content);
@@ -388,6 +391,12 @@ export const TownForgePlugin = class extends Plugin {
       }
     }
     return { created, updated, excluded };
+  }
+  /** Remember that the user is happy for this exact script to run. */
+  allowNameScript(script: string) {
+    const allowed = this.tfSettings.allowedNameScripts ??= [];
+    if (script.trim() && !allowed.includes(script))
+      allowed.push(script);
   }
   async saveSettings() {
     await this.saveData(this.tfSettings);
@@ -400,7 +409,7 @@ export const TownForgePlugin = class extends Plugin {
     for (const leaf of this.app.workspace.getLeavesOfType(TOWN_FORGE_VIEW)) {
       const view = leaf.view as InstanceType<typeof TownForgePreviewView>;
       if (view && typeof view.rebuild === "function")
-        view.rebuild();
+        void view.rebuild();
     }
   }
   async activatePreview() {
@@ -435,11 +444,11 @@ export const TownForgePlugin = class extends Plugin {
         extraErrors.push(`from [[${link.linkpath}]]: note not found`);
       }
     } else {
-      fm = ctx && ctx.frontmatter ? ctx.frontmatter : null;
+      fm = ctx && ctx.frontmatter ? ctx.frontmatter as FrontMatterCache : null;
       if (!fm && ctx && ctx.sourcePath && app.vault) {
         const self = app.vault.getAbstractFileByPath(ctx.sourcePath);
-        if (self && app.metadataCache) {
-          const cache = app.metadataCache.getFileCache(self as TFile);
+        if (self instanceof TFile && app.metadataCache) {
+          const cache = app.metadataCache.getFileCache(self);
           fm = cache && cache.frontmatter ? cache.frontmatter : null;
         }
       }
@@ -656,7 +665,7 @@ export const TownForgeSettingTab = class extends PluginSettingTab {
         if (canDetect) {
           try {
             const names = await api.tables();
-            hubReady = new Set(names.map((n) => String(n).toLowerCase())).has("tf-inn");
+            hubReady = new Set(names.map((n) => String(n as string).toLowerCase())).has("tf-inn");
           } catch { canDetect = false; }
         }
         // Step 4 - portrait pack (adds NPC faces; templates degrade gracefully without it).
@@ -709,7 +718,7 @@ export const TownForgeSettingTab = class extends PluginSettingTab {
         else row("warn", "Step 5 - in Randomness settings, click “Install Fantasy Hub content” (couldn’t auto-check - older Randomness)");
 
         const ready = canDetect ? hubReady : !!api;
-        if (_tfCreateBtn) {
+        if (_tfCreateBtn !== null) {
           _tfCreateBtn.setDisabled(!ready);
           _tfCreateBtn.setButtonText(ready ? "Create / update" : "Create / update - finish the checklist");
         }
@@ -816,7 +825,8 @@ export const TownForgeSettingTab = class extends PluginSettingTab {
       }
       this.plugin.tfSettings.pinTypes = types;
       await this.plugin.saveSettings();
-      status.setText(`\u2713 Applied ${types.length} pin types`);
+      const held = types.filter((t) => isHeld(t, this.plugin.tfSettings.allowedNameScripts ?? [])).map((t) => t.noteType);
+      status.setText(`\u2713 Applied ${types.length} pin types` + (held.length ? `. New name scripts won't run until you allow them above: ${held.join(", ")}` : ""));
       status.toggleClass("tf-s-status-error", false);
       status.toggleClass("tf-s-status-success", true);
       redraw();
@@ -978,9 +988,24 @@ export const TownForgeSettingTab = class extends PluginSettingTab {
       ta.placeholder = `const [subtype, name] = (await api.rollUnscoped("TF-ShopPick")).result.split("|");
 return { name, subtype };`;
       ta.onchange = async () => {
+        // A script written here by hand needs no asking. Touching up one that is
+        // still waiting for an answer doesn't count as saying yes to it.
+        if (!isHeld(t, this.plugin.tfSettings.allowedNameScripts ?? []))
+          this.plugin.allowNameScript(ta.value);
         t.nameJs = ta.value;
         await save();
+        redraw();
       };
+      if (isHeld(t, this.plugin.tfSettings.allowedNameScripts ?? [])) {
+        const held = jsWrap.createDiv({ cls: "tf-s-pin-held" });
+        held.createSpan({ text: "This script came in with pasted settings, so it isn't running yet. It can read and change anything in your vault. Allow it only if you trust where it came from. Until then, built-in names are used." });
+        const allow = held.createEl("button", { text: "Allow this script" });
+        allow.onclick = async () => {
+          this.plugin.allowNameScript(t.nameJs ?? "");
+          await save();
+          redraw();
+        };
+      }
     }
     const subWrap = card.createDiv({ cls: "tf-s-pin-subsection" });
     subWrap.createEl("label", { text: "Subtypes (comma-separated) \u2014 written to frontmatter as subtype:. The JS hook returning { name, subtype } keeps name+subtype correlated; the built-in picks from this list but does not guarantee a match.", cls: "tf-s-pin-block-label" });

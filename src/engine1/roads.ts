@@ -14,7 +14,7 @@ export function buildCostGrid(scene: Scene, w: number, h: number) {
   const cellH = h / GRID_H;
   const grid = [];
   for (let iy = 0; iy < GRID_H; iy++)
-    grid.push(new Array(GRID_W).fill(1));
+    grid.push(new Array<number>(GRID_W).fill(1));
   const water = scene.water;
   const ridges = scene.ridges;
   const forests = scene.forests;

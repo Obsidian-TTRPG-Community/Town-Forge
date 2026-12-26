@@ -193,6 +193,18 @@ function toStrArr(v, fallback) {
 function pinTypesToJson(types) {
   return JSON.stringify(types, null, 2);
 }
+var scriptsIn = (types) => types.map((t) => {
+  var _a;
+  return (_a = t.nameJs) != null ? _a : "";
+}).filter((js) => js.trim() !== "");
+function isHeld(t, allowed) {
+  var _a;
+  return t.nameMode === "js" && !!((_a = t.nameJs) == null ? void 0 : _a.trim()) && !allowed.includes(t.nameJs);
+}
+function scriptToRun(t, allowed) {
+  var _a;
+  return t.nameMode === "js" && ((_a = t.nameJs) == null ? void 0 : _a.trim()) && !isHeld(t, allowed) ? t.nameJs : "";
+}
 
 // src/engine1/rng.ts
 function hash32(s) {
@@ -9138,7 +9150,7 @@ function randomName() {
   return titleCase(a + b);
 }
 var TownForgePreviewView = class extends import_obsidian.ItemView {
-  constructor(leaf, getExportFolder, getTemplateFolder, getPinTypes, getOpenAfterExport, getGroupNotesByType, getEnableZoomMapExport, getShowTroubleshoot, getScaleMultiplier, getDistanceUnit) {
+  constructor(leaf, getExportFolder, getTemplateFolder, getPinTypes, getOpenAfterExport, getGroupNotesByType, getEnableZoomMapExport, getShowTroubleshoot, getScaleMultiplier, getDistanceUnit, getAllowedNameScripts) {
     super(leaf);
     this.state = {
       engine: LATEST_ENGINE,
@@ -9180,6 +9192,7 @@ var TownForgePreviewView = class extends import_obsidian.ItemView {
     this.getShowTroubleshoot = getShowTroubleshoot != null ? getShowTroubleshoot : () => false;
     this.getScaleMultiplier = getScaleMultiplier != null ? getScaleMultiplier : () => 1;
     this.getDistanceUnit = getDistanceUnit != null ? getDistanceUnit : () => "miles";
+    this.getAllowedNameScripts = getAllowedNameScripts != null ? getAllowedNameScripts : () => [];
   }
   getViewType() {
     return TOWN_FORGE_VIEW;
@@ -9558,10 +9571,11 @@ var TownForgePreviewView = class extends import_obsidian.ItemView {
     return ["N", "E", "S", "W"].filter((e) => m[e]).join("");
   }
   troubleshootConfig() {
+    var _a, _b, _c, _d;
     const s = this.state;
     const edges = s.edgesAuto ? "auto" : ["N", "E", "S", "W"].filter((e) => s.edges[e]).join("") || "none";
     const lines = [
-      "Town Forge \u2014 config for support (v1.0.3)",
+      `Town Forge \u2014 config for support (v${(_d = (_c = (_b = (_a = this.app.plugins) == null ? void 0 : _a.manifests) == null ? void 0 : _b["town-forge"]) == null ? void 0 : _c.version) != null ? _d : "unknown"})`,
       `engine: ${s.engine}`,
       `terrain: ${s.terrain}`,
       `mode: ${s.mode}`,
@@ -9728,6 +9742,9 @@ var TownForgePreviewView = class extends import_obsidian.ItemView {
         msg += ` \xB7 ${bits.join(", ")}`;
       }
       new import_obsidian.Notice(msg);
+      const held = this.getPinTypes().filter((t) => t.enabled && isHeld(t, this.getAllowedNameScripts())).map((t) => t.noteType);
+      if (this.lastFullScene && held.length)
+        new import_obsidian.Notice(`Town Forge: used built-in names for ${held.join(", ")}. Their name scripts are waiting for you to allow them in settings.`, 1e4);
       if (this.getOpenAfterExport()) {
         try {
           const file = this.app.vault.getAbstractFileByPath(notePath);
@@ -9759,7 +9776,7 @@ var TownForgePreviewView = class extends import_obsidian.ItemView {
     const candidates = this.templateCandidates(buildingType);
     for (const fname of candidates) {
       const file = this.app.vault.getAbstractFileByPath(`${tf}/${fname}`);
-      if (file && "extension" in file) {
+      if (file instanceof import_obsidian.TFile) {
         try {
           return await this.app.vault.read(file);
         } catch (e) {
@@ -9860,9 +9877,10 @@ ${body}`;
       }
       let name = "";
       let subtype = "";
-      if (t.nameMode === "js" && t.nameJs && t.nameJs.trim()) {
+      const script = scriptToRun(t, this.getAllowedNameScripts());
+      if (script) {
         try {
-          const r = await this.runNameHook(t.nameJs, { seed: slot.seed, town, type: t.noteType, index: slot.index, subtypes: (_a = t.subtypes) != null ? _a : [] });
+          const r = await this.runNameHook(script, { seed: slot.seed, town, type: t.noteType, index: slot.index, subtypes: (_a = t.subtypes) != null ? _a : [] });
           name = r.name;
           subtype = r.subtype;
         } catch (e) {
@@ -11945,7 +11963,7 @@ function frontmatterToConfigLines(fm) {
       val = val.join("");
     else if (typeof val === "boolean")
       val = val ? "on" : "off";
-    const text = String(val).trim();
+    const text = `${val}`.trim();
     if (text)
       lines.push(`${key}: ${text}`);
   }
@@ -12144,7 +12162,10 @@ var TownForgePlugin = class extends import_obsidian2.Plugin {
         this.renderBlock(source, el, ctx);
       }
     );
-    this.registerView(TOWN_FORGE_VIEW, (leaf) => new TownForgePreviewView(leaf, () => this.tfSettings.exportFolder, () => this.tfSettings.templateFolder, () => this.tfSettings.pinTypes, () => this.tfSettings.openAfterExport, () => this.tfSettings.groupNotesByType, () => this.tfSettings.enableZoomMapExport, () => this.tfSettings.showTroubleshoot, () => this.tfSettings.scaleMultiplier, () => this.tfSettings.distanceUnit));
+    this.registerView(TOWN_FORGE_VIEW, (leaf) => new TownForgePreviewView(leaf, () => this.tfSettings.exportFolder, () => this.tfSettings.templateFolder, () => this.tfSettings.pinTypes, () => this.tfSettings.openAfterExport, () => this.tfSettings.groupNotesByType, () => this.tfSettings.enableZoomMapExport, () => this.tfSettings.showTroubleshoot, () => this.tfSettings.scaleMultiplier, () => this.tfSettings.distanceUnit, () => {
+      var _a;
+      return (_a = this.tfSettings.allowedNameScripts) != null ? _a : [];
+    }));
     this.addRibbonIcon("map", "Town Forge: open map preview", () => {
       void this.activatePreview();
     });
@@ -12157,6 +12178,8 @@ var TownForgePlugin = class extends import_obsidian2.Plugin {
   }
   async loadSettings() {
     this.tfSettings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    if (!Array.isArray(this.tfSettings.allowedNameScripts))
+      this.tfSettings.allowedNameScripts = Array.isArray(this.tfSettings.pinTypes) ? scriptsIn(this.tfSettings.pinTypes) : [];
     if (!Array.isArray(this.tfSettings.pinTypes) || this.tfSettings.pinTypes.length === 0) {
       this.tfSettings.pinTypes = DEFAULT_PIN_TYPES.map((t) => ({ ...t }));
     } else {
@@ -12217,7 +12240,7 @@ var TownForgePlugin = class extends import_obsidian2.Plugin {
     for (const [name, content] of Object.entries(TOWN_FORGE_TEMPLATES)) {
       const path = `${folder}/${name}`;
       const existing = vault.getAbstractFileByPath(path);
-      if (existing) {
+      if (existing instanceof import_obsidian2.TFile) {
         await vault.modify(existing, content);
         updated++;
       } else {
@@ -12226,6 +12249,13 @@ var TownForgePlugin = class extends import_obsidian2.Plugin {
       }
     }
     return { created, updated, excluded };
+  }
+  /** Remember that the user is happy for this exact script to run. */
+  allowNameScript(script) {
+    var _a, _b;
+    const allowed = (_b = (_a = this.tfSettings).allowedNameScripts) != null ? _b : _a.allowedNameScripts = [];
+    if (script.trim() && !allowed.includes(script))
+      allowed.push(script);
   }
   async saveSettings() {
     await this.saveData(this.tfSettings);
@@ -12238,7 +12268,7 @@ var TownForgePlugin = class extends import_obsidian2.Plugin {
     for (const leaf of this.app.workspace.getLeavesOfType(TOWN_FORGE_VIEW)) {
       const view = leaf.view;
       if (view && typeof view.rebuild === "function")
-        view.rebuild();
+        void view.rebuild();
     }
   }
   async activatePreview() {
@@ -12276,7 +12306,7 @@ var TownForgePlugin = class extends import_obsidian2.Plugin {
       fm = ctx && ctx.frontmatter ? ctx.frontmatter : null;
       if (!fm && ctx && ctx.sourcePath && app.vault) {
         const self = app.vault.getAbstractFileByPath(ctx.sourcePath);
-        if (self && app.metadataCache) {
+        if (self instanceof import_obsidian2.TFile && app.metadataCache) {
           const cache = app.metadataCache.getFileCache(self);
           fm = cache && cache.frontmatter ? cache.frontmatter : null;
         }
@@ -12549,7 +12579,7 @@ var TownForgeSettingTab = class extends import_obsidian2.PluginSettingTab {
         else
           row("warn", "Step 5 - in Randomness settings, click \u201CInstall Fantasy Hub content\u201D (couldn\u2019t auto-check - older Randomness)");
         const ready = canDetect ? hubReady : !!api;
-        if (_tfCreateBtn) {
+        if (_tfCreateBtn !== null) {
           _tfCreateBtn.setDisabled(!ready);
           _tfCreateBtn.setButtonText(ready ? "Create / update" : "Create / update - finish the checklist");
         }
@@ -12662,7 +12692,11 @@ var TownForgeSettingTab = class extends import_obsidian2.PluginSettingTab {
       }
       this.plugin.tfSettings.pinTypes = types;
       await this.plugin.saveSettings();
-      status.setText(`\u2713 Applied ${types.length} pin types`);
+      const held = types.filter((t) => {
+        var _a;
+        return isHeld(t, (_a = this.plugin.tfSettings.allowedNameScripts) != null ? _a : []);
+      }).map((t) => t.noteType);
+      status.setText(`\u2713 Applied ${types.length} pin types` + (held.length ? `. New name scripts won't run until you allow them above: ${held.join(", ")}` : ""));
       status.toggleClass("tf-s-status-error", false);
       status.toggleClass("tf-s-status-success", true);
       redraw();
@@ -12707,7 +12741,7 @@ var TownForgeSettingTab = class extends import_obsidian2.PluginSettingTab {
     }
   }
   renderPinTypeRow(host, t, index, redraw) {
-    var _a, _b;
+    var _a, _b, _c;
     const save = async () => {
       await this.plugin.saveSettings();
     };
@@ -12826,14 +12860,29 @@ var TownForgeSettingTab = class extends import_obsidian2.PluginSettingTab {
       ta.placeholder = `const [subtype, name] = (await api.rollUnscoped("TF-ShopPick")).result.split("|");
 return { name, subtype };`;
       ta.onchange = async () => {
+        var _a2;
+        if (!isHeld(t, (_a2 = this.plugin.tfSettings.allowedNameScripts) != null ? _a2 : []))
+          this.plugin.allowNameScript(ta.value);
         t.nameJs = ta.value;
         await save();
+        redraw();
       };
+      if (isHeld(t, (_b = this.plugin.tfSettings.allowedNameScripts) != null ? _b : [])) {
+        const held = jsWrap.createDiv({ cls: "tf-s-pin-held" });
+        held.createSpan({ text: "This script came in with pasted settings, so it isn't running yet. It can read and change anything in your vault. Allow it only if you trust where it came from. Until then, built-in names are used." });
+        const allow = held.createEl("button", { text: "Allow this script" });
+        allow.onclick = async () => {
+          var _a2;
+          this.plugin.allowNameScript((_a2 = t.nameJs) != null ? _a2 : "");
+          await save();
+          redraw();
+        };
+      }
     }
     const subWrap = card.createDiv({ cls: "tf-s-pin-subsection" });
     subWrap.createEl("label", { text: "Subtypes (comma-separated) \u2014 written to frontmatter as subtype:. The JS hook returning { name, subtype } keeps name+subtype correlated; the built-in picks from this list but does not guarantee a match.", cls: "tf-s-pin-block-label" });
     const subIn = subWrap.createEl("input", { type: "text", cls: "tf-s-pin-sub-input" });
-    subIn.value = ((_b = t.subtypes) != null ? _b : []).join(", ");
+    subIn.value = ((_c = t.subtypes) != null ? _c : []).join(", ");
     subIn.placeholder = "e.g. general, weapon, armor, alchemy, magic";
     subIn.onchange = async () => {
       const arr = subIn.value.split(",").map((s) => s.trim()).filter((s) => s.length);

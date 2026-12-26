@@ -14,9 +14,8 @@ npm install        # install dev dependencies
 npm run dev        # watch-mode build (rebuilds main.js on save)
 npm run build      # one-off production build -> main.js
 npm test           # old maps must not move; takes a few minutes
-npm run typecheck  # optional: tsc --noEmit (advisory; see note below)
-npm run lint       # reproduce the Obsidian plugin review locally (~7k findings)
-npm run lint:signal # the same run with the untyped-source noise muted (45)
+npm run typecheck  # tsc --noEmit; must be clean
+npm run lint       # reproduce the Obsidian plugin review locally (46 findings)
 ```
 
 ## Linting
@@ -26,17 +25,10 @@ configuration the Obsidian community-plugin reviewer uses, so its output should
 match the review report. Run it from the repo root — the obsidianmd rules read
 `./manifest.json` to check `minAppVersion` and resolve nothing from elsewhere.
 
-The full run reports ~7,000 findings. Almost all are the `no-unsafe-*` family,
-which has a single root cause (see "A note on the source" below) and says
-nothing about correctness. `npm run lint:signal` mutes exactly that family and
-leaves everything else on, which brings the output down to 45 — a number small
-enough to read, and small enough that a new finding stands out. That is the one
-to run before pushing; it exits 0 while the count holds steady.
-
-The 45 are catalogued under "Known remaining warnings" in `CHANGELOG.md`. All of
-them are either deliberate (the `new Function` name hook, the command ID that
-can't be renamed without breaking users' hotkeys) or blocked on raising
-`minAppVersion` to 1.13.0.
+It reports 46 findings, few enough that a new one stands out. All are deliberate
+or waiting on something: 39 sentence-case style nits, the `new Function` name
+script (two findings, one line), the command ID that can't be renamed without
+breaking users' hotkeys, and four that need `minAppVersion` 1.13.0.
 
 ## Map versions
 
@@ -52,6 +44,10 @@ changing the generator changes maps people have already made. There are two:
 maps before the code was moved, and engine 2 with `test/engine2.fingerprints.json`.
 If either fails, put the engine back; do not update the fingerprints. The next change
 to how maps look is engine 3, in its own folder.
+
+Worth fixing there: `placeOutbuildings` in engine 1 (which engine 2 reuses) means to
+keep mills and stables clear of the city walls, but it reads each wall ring as a plain
+list of points and skips it. The casts in that function mark the spot.
 
 ## Continuous integration
 
@@ -79,8 +75,6 @@ unwound, and cross-module `import`/`export` statements were restored. It builds
 to a functionally-equivalent `main.js` (verified by comparing every function,
 class, string literal and export against the original bundle).
 
-Because types were erased at the original compile step, the reconstructed
-modules are effectively untyped (`any`), so `npm run typecheck` reports many
-"property does not exist" notices. These are advisory only — esbuild produces
-the working plugin regardless. Adding real type annotations over time is a safe,
-incremental improvement.
+The types were erased at the original compile step and have since been put back by
+hand, in `src/types.ts` and on each function. Types leave no trace in the build, so
+that work was checked by comparing `main.js` byte for byte with the 1.3.0 release.
