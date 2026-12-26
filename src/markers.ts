@@ -1,6 +1,6 @@
 import { SCALE_REFERENCE_HOUSES } from "./pintypes";
 import { hash32, makeRng } from "./engine1/rng";
-import type { Avoid, NamedSlot, Point, Poly, Rng, Scene } from "./types";
+import type { PinNameLists, PinType, Place, Point, Poly, Rng, Scene, Slot } from "./types";
 
 export function pointInPoly3(p: Point, poly: Poly) {
   let inside = false;
@@ -11,7 +11,7 @@ export function pointInPoly3(p: Point, poly: Poly) {
   }
   return inside;
 }
-export function anchorCentres(scene: Scene, anchor: Point) {
+export function anchorCentres(scene: Scene, anchor: string): Point[] {
   switch (anchor) {
     case "castle":
     case "cathedral":
@@ -35,15 +35,15 @@ export function anchorCentres(scene: Scene, anchor: Point) {
     case "generic":
       return (scene.outbuildings || []).filter((o) => o.type === anchor).map((o) => o.centre);
     case "farm":
-      return (scene.farms || []).map((f) => f.house ?? (f.polygon ? centroid(f.polygon) : null)).filter((p: Point) => !!p);
+      return (scene.farms || []).map((f) => f.house ?? (f.polygon ? centroid(f.polygon) : null)).filter((p) => !!p);
     default:
       return [];
   }
 }
 export function centroid(poly: Poly) {
-  return { x: poly.reduce((s: number, p: Point) => s + p.x, 0) / poly.length, y: poly.reduce((s: number, p: Point) => s + p.y, 0) / poly.length };
+  return { x: poly.reduce((s: number, p) => s + p.x, 0) / poly.length, y: poly.reduce((s: number, p) => s + p.y, 0) / poly.length };
 }
-export function rollCount(rng: Rng, t: number, houseCount) {
+export function rollCount(rng: Rng, t: PinType, houseCount: number) {
   const span = Math.max(0, t.countMax - t.countMin);
   let n = t.countMin + Math.floor(rng() * (span + 1));
   if (t.countMode === "scaled") {
@@ -54,15 +54,15 @@ export function rollCount(rng: Rng, t: number, houseCount) {
   }
   return Math.max(0, n);
 }
-export function spreadSample(pool, count: number, rng: Rng, avoid: Avoid[]) {
+export function spreadSample(pool: Point[], count: number, rng: Rng, avoid: Point[]): number[] {
   if (!pool.length || count <= 0)
     return [];
-  const cx = pool.reduce((s: number, p: Point) => s + p.x, 0) / pool.length;
-  const cy = pool.reduce((s: number, p: Point) => s + p.y, 0) / pool.length;
+  const cx = pool.reduce((s: number, p) => s + p.x, 0) / pool.length;
+  const cy = pool.reduce((s: number, p) => s + p.y, 0) / pool.length;
   const withD = pool.map((p: Point, i: number) => ({ i, d: Math.hypot(p.x - cx, p.y - cy) }));
-  const sortedD = withD.map((w: number) => w.d).sort((a: number, b: number) => a - b);
+  const sortedD = withD.map((w) => w.d).sort((a: number, b: number) => a - b);
   const pct = sortedD[Math.min(sortedD.length - 1, Math.floor(sortedD.length * 0.85))] || Infinity;
-  let coreIdx = withD.filter((w: number) => w.d <= pct).map((w: number) => w.i);
+  let coreIdx = withD.filter((w) => w.d <= pct).map((w) => w.i);
   if (coreIdx.length < count)
     coreIdx = pool.map((_, i: number) => i);
   for (let i = coreIdx.length - 1; i > 0; i--) {
@@ -72,7 +72,7 @@ export function spreadSample(pool, count: number, rng: Rng, avoid: Avoid[]) {
     coreIdx[j] = t;
   }
   const chosenPts = [...avoid];
-  const chosen = [];
+  const chosen: number[] = [];
   const stride = Math.max(1, Math.floor(coreIdx.length / 240));
   if (!chosenPts.length) {
     chosen.push(coreIdx[0]);
@@ -103,15 +103,15 @@ export function spreadSample(pool, count: number, rng: Rng, avoid: Avoid[]) {
   }
   return chosen;
 }
-export function collectSlots(scene: Scene, seedStr: string, pinTypes, mapSize: number) {
+export function collectSlots(scene: Scene, seedStr: string, pinTypes: PinType[], mapSize: number): Slot[] {
   const inFrame = (p: Point) => {
     const m = 6;
     return p.x >= m && p.x <= mapSize - m && p.y >= m && p.y <= mapSize - m;
   };
-  const allHouses = (scene.houses || []).map((h: number) => h.centre);
+  const allHouses = (scene.houses || []).map((h) => h.centre);
   const fp = scene.footprint && scene.footprint.length >= 3 ? scene.footprint : null;
-  const forests = (scene.forests || []).map((f) => f.polygon).filter((p: Point) => p && p.length >= 3);
-  const houses = allHouses.filter((c: Point) => {
+  const forests = (scene.forests || []).map((f) => f.polygon).filter((p) => p && p.length >= 3);
+  const houses = allHouses.filter((c) => {
     if (!inFrame(c))
       return false;
     if (fp && !pointInPoly3(c, fp))
@@ -122,16 +122,16 @@ export function collectSlots(scene: Scene, seedStr: string, pinTypes, mapSize: n
     return true;
   });
   const houseCount = houses.length;
-  const slots = [];
-  const usedHouseIdx = /* @__PURE__ */ new Set();
-  const sampledAvoid = [];
+  const slots: Slot[] = [];
+  const usedHouseIdx = /* @__PURE__ */ new Set<number>();
+  const sampledAvoid: Point[] = [];
   for (const t of pinTypes) {
     if (!t.enabled)
       continue;
     const rng = makeRng(hash32(`${seedStr}:${t.id}`));
     const want = rollCount(rng, t, houseCount || 1);
     let placed = 0;
-    const pushSlot = (px: number) => {
+    const pushSlot = (px: Point) => {
       slots.push({ pinTypeId: t.id, noteType: t.noteType, icon: t.icon, layerName: t.layerName, px, index: placed, seed: hash32(`${seedStr}:${t.id}:${placed}`) });
       placed++;
     };
@@ -154,10 +154,10 @@ export function collectSlots(scene: Scene, seedStr: string, pinTypes, mapSize: n
     const pool = houseCount ? houses : (scene.outbuildings || []).filter((o) => o.type === "generic").map((o) => o.centre);
     if (!pool.length)
       continue;
-    const freeIdx = pool.map((_, i: number) => i).filter((i: number) => !usedHouseIdx.has(i));
+    const freeIdx = pool.map((_, i: number) => i).filter((i) => !usedHouseIdx.has(i));
     if (!freeIdx.length)
       continue;
-    const freePool = freeIdx.map((i: number) => pool[i]);
+    const freePool = freeIdx.map((i) => pool[i]);
     const chosenLocal = spreadSample(freePool, Math.min(remaining, freePool.length), rng, sampledAvoid);
     for (const cl of chosenLocal) {
       const globalIdx = freeIdx[cl];
@@ -168,10 +168,10 @@ export function collectSlots(scene: Scene, seedStr: string, pinTypes, mapSize: n
   }
   return slots;
 }
-export function pick(rng: Rng, arr) {
+export function pick<T>(rng: Rng, arr: T[]): T {
   return arr[Math.floor(rng() * arr.length)];
 }
-export function builtinName(lists, seed: string, used) {
+export function builtinName(lists: PinNameLists, seed: number, used: Set<string>) {
   const rng = makeRng(seed);
   const proper = lists.proper && lists.proper.length ? lists.proper : null;
   const surnames = lists.surnames.length ? lists.surnames : ["Oakhart"];
@@ -200,7 +200,7 @@ export function shortId(n: number) {
 export function layerId(name: string) {
   return name.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "places";
 }
-export function buildMarkersFile(opts: { places: NamedSlot[]; mapSize: number; imagePath: string }) {
+export function buildMarkersFile(opts: { places: Place[]; mapSize: number; imagePath: string }) {
   const { places, mapSize, imagePath } = opts;
   _idState = 2654435769;
   const layers = [{ id: "default", name: "Default", visible: true, locked: false }];
@@ -228,16 +228,16 @@ export function buildMarkersFile(opts: { places: NamedSlot[]; mapSize: number; i
     layers,
     markers,
     bases: [imagePath],
-    overlays: [],
+    overlays: [] as unknown[],
     activeBase: imagePath,
-    measurement: { scales: {}, customUnitPxPerUnit: {}, travelTimePresetIds: [], travelDaysEnabled: false },
+    measurement: { scales: {}, customUnitPxPerUnit: {}, travelTimePresetIds: [] as string[], travelDaysEnabled: false },
     pinSizeOverrides: {},
-    grids: [],
+    grids: [] as unknown[],
     panClamp: true,
-    drawLayers: [],
-    drawings: [],
+    drawLayers: [] as unknown[],
+    drawings: [] as unknown[],
     secondScreen: {},
-    textLayers: []
+    textLayers: [] as unknown[]
   };
 }
 export function clamp01(v: number) {

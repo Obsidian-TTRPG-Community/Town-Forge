@@ -1,4 +1,8 @@
-import type { PinType } from "./types";
+import type { PinNameLists, PinType } from "./types";
+
+
+
+
 
 
 
@@ -21,7 +25,7 @@ export const GENERIC_LISTS = {
   adjectives: ["Old", "New", "North", "South", "High", "Low", "Stone", "River"],
   nouns: ["House", "Place", "Yard", "Holding", "Lodge", "Hall"]
 };
-export const DEFAULT_PIN_TYPES = [
+export const DEFAULT_PIN_TYPES: PinType[] = [
   // Anchored to real structures Town Forge builds.
   { id: "castle", noteType: "Castle", enabled: true, icon: "castle", layerName: "Civic", placement: "anchored", anchor: "castle", countMin: 1, countMax: 1, countMode: "fixed", nameMode: "builtin", nameLists: { surnames: [], adjectives: [], nouns: [], proper: ["The Keep", "Castle Greymark", "Castle Thorn", "The Citadel", "Highhold Keep", "Castle Vance", "The Old Castle", "Ravenshold"] } },
   { id: "cathedral", noteType: "Temple", enabled: true, icon: "place-of-worship", layerName: "Religious", placement: "anchored", anchor: "cathedral", countMin: 1, countMax: 1, countMode: "fixed", nameMode: "builtin", nameLists: { surnames: [], adjectives: [], nouns: [], proper: ["The Temple of Light", "Shrine of Saint Aldric", "The Grand Cathedral", "Chapel of Saint Mirelle", "The High Sanctuary", "Temple of the Dawn"] } },
@@ -36,7 +40,7 @@ export const DEFAULT_PIN_TYPES = [
   { id: "shop", noteType: "Shop", enabled: true, icon: "shop", layerName: "Shops", placement: "sampled", countMin: 8, countMax: 14, countMode: "scaled", nameMode: "builtin", nameLists: SHOP_LISTS, subtypes: ["general", "weapon", "armor", "alchemy", "magic"] },
   { id: "inn", noteType: "Inn", enabled: true, icon: "beer-stein", layerName: "Taverns & Inns", placement: "both", anchor: "inn", countMin: 3, countMax: 7, countMode: "scaled", nameMode: "builtin", nameLists: INN_LISTS }
 ];
-export function newCustomPinType() {
+export function newCustomPinType(): PinType {
   return {
     id: "custom_" + Math.random().toString(36).slice(2, 8),
     noteType: "Place",
@@ -51,8 +55,13 @@ export function newCustomPinType() {
     nameLists: GENERIC_LISTS
   };
 }
-export function parsePinTypesJson(json) {
-  let raw;
+/** What a hand-written or shared pin type might hold: nothing is trusted yet. */
+type Scalar = string | number | boolean | null;
+type RawNameLists = { [K in keyof PinNameLists]?: unknown };
+type RawPinType = { [K in Exclude<keyof PinType, "nameLists">]?: Scalar | Scalar[] } & { nameLists?: RawNameLists };
+
+export function parsePinTypesJson(json: string): { types?: PinType[]; error?: string } {
+  let raw: unknown;
   try {
     raw = JSON.parse(json);
   } catch (e) {
@@ -60,10 +69,10 @@ export function parsePinTypesJson(json) {
   }
   if (!Array.isArray(raw))
     return { error: "Top level must be an array of pin types." };
-  const types = [];
-  const seenIds = /* @__PURE__ */ new Set();
+  const types: PinType[] = [];
+  const seenIds = /* @__PURE__ */ new Set<string>();
   for (let i = 0; i < raw.length; i++) {
-    const o = raw[i];
+    const o = raw[i] as RawPinType | null;
     if (typeof o !== "object" || o === null)
       return { error: `Item ${i} is not an object.` };
     const noteType = String(o.noteType ?? "").trim();
@@ -95,20 +104,20 @@ export function parsePinTypesJson(json) {
     if (nameMode === "js") {
       t.nameJs = String(o.nameJs ?? "");
     } else {
-      const nl = o.nameLists ?? {};
+      const nl: RawNameLists = o.nameLists ?? {};
       t.nameLists = {
         surnames: toStrArr(nl.surnames, GENERIC_LISTS.surnames),
         adjectives: toStrArr(nl.adjectives, GENERIC_LISTS.adjectives),
         nouns: toStrArr(nl.nouns, GENERIC_LISTS.nouns)
       };
       if (Array.isArray(nl.proper)) {
-        const p = nl.proper.map((x: number) => String(x)).filter((s: number) => s.length > 0);
+        const p = nl.proper.map((x) => String(x)).filter((s) => s.length > 0);
         if (p.length)
           t.nameLists.proper = p;
       }
     }
     if (Array.isArray(o.subtypes)) {
-      const st = o.subtypes.map((x: number) => String(x).trim()).filter((s: number) => s.length > 0);
+      const st = o.subtypes.map((x) => String(x).trim()).filter((s) => s.length > 0);
       if (st.length)
         t.subtypes = st;
     }
@@ -116,12 +125,12 @@ export function parsePinTypesJson(json) {
   }
   return { types };
 }
-export function toStrArr(v: number, fallback) {
+export function toStrArr(v: unknown, fallback: string[]): string[] {
   if (!Array.isArray(v))
     return [...fallback];
   const out = v.map((x) => String(x)).filter((s) => s.length > 0);
   return out.length ? out : [...fallback];
 }
-export function pinTypesToJson(types) {
+export function pinTypesToJson(types: PinType[]) {
   return JSON.stringify(types, null, 2);
 }

@@ -44,6 +44,8 @@ export interface EdgeFlags {
  * string because the values are compared against the exported arrays above
  * rather than a union.
  */
+export type Tri = "auto" | "on" | "off";
+
 export interface MapState {
   /** Which generator draws the map; see engines.ts. */
   engine: number;
@@ -62,12 +64,12 @@ export interface MapState {
   farm: number;
   forest: number;
   mountain: number;
-  walls: string;
-  castle: string;
-  temple: string;
-  market: string;
-  barracks: string;
-  tower: string;
+  walls: Tri;
+  castle: Tri;
+  temple: Tri;
+  market: Tri;
+  barracks: Tri;
+  tower: Tri;
 }
 
 /** Word lists a pin type draws names from when `nameMode` is "builtin". */
@@ -284,4 +286,5 @@ export interface Slot {
   index: number;
   seed: number;
 }
-export interface NamedSlot extends Slot { name: string; subtype?: string; noteTitle?: string }
+/** A pin with its name decided, ready to become a note and a marker. */
+export interface Place { name: string; buildingType: string; noteType: string; layerName: string; px: Point; icon: string; subtype?: string; noteTitle?: string }

@@ -1,9 +1,10 @@
 import { ItemView, MarkdownView, Notice, TFile, normalizePath } from "obsidian";
+import type { WorkspaceLeaf } from "obsidian";
 import { buildMarkersFile, builtinName, collectSlots } from "./markers";
 import { engineFor, LATEST_ENGINE, MAP_SIZE_BY_SIZE, ORIGINAL_ENGINE } from "./engines";
 import { LANDSCAPE_BASE_DISTANCE, SIZE_BASE_DISTANCE } from "./main";
 import { EXTENTS } from "./engine2/extent";
-import type { GenerateOptions, MapState, Point, Scene } from "./types";
+import type { EdgeFlags, GenerateOptions, MapState, Overrides, PinType, Place, Point, Scene, Slot, Tri } from "./types";
 
 export const TOWN_FORGE_VIEW = "town-forge-preview";
 export const TERRAINS = ["inland", "coastal", "river", "lake", "mountain"];
@@ -19,8 +20,8 @@ export const SETTLEMENTS = [
   "metropolis"
 ];
 export const DIRECTIONS = ["random", "N", "E", "S", "W"];
-export const TRI_NEXT = { auto: "on", on: "off", off: "auto" };
-export const TRI_LABEL = { auto: "Auto", on: "On", off: "Off" };
+export const TRI_NEXT: Record<Tri, Tri> = { auto: "on", on: "off", off: "auto" };
+export const TRI_LABEL: Record<Tri, string> = { auto: "Auto", on: "On", off: "Off" };
 export const SYLL = ["thar", "mor", "wen", "dol", "fen", "rik", "vol", "sea", "gan", "lyth", "bram", "cor", "ash", "el", "grim", "haven", "ford", "wick", "stead", "mere"];
 export function randomSeed() {
   const n = 2 + Math.floor(Math.random() * 2);
@@ -29,14 +30,19 @@ export function randomSeed() {
     s += SYLL[Math.floor(Math.random() * SYLL.length)];
   return s;
 }
-export function titleCase(s: number) {
-  return s.replace(/(^|\s)\w/g, (c: Point) => c.toUpperCase());
+export function titleCase(s: string) {
+  return s.replace(/(^|\s)\w/g, (c) => c.toUpperCase());
 }
 export function randomName() {
   const a = SYLL[Math.floor(Math.random() * SYLL.length)];
   const b = SYLL[Math.floor(Math.random() * SYLL.length)];
   return titleCase(a + b);
 }
+type TriKey = "walls" | "castle" | "temple" | "market" | "barracks" | "tower";
+type Edge = keyof EdgeFlags;
+/** What a custom name script can see, besides `app` and Randomness's `api`. */
+interface NameHookContext { seed: number; town: string; type: string; index: number; subtypes: string[] }
+
 export const TownForgePreviewView = class extends ItemView {
   // Declared so the compiler can check them: the reconstructed source assigned
   // these in the constructor without ever declaring them, which is what produced
@@ -50,8 +56,7 @@ export const TownForgePreviewView = class extends ItemView {
   lastMapSize: number;
   stale: boolean;
   /** Most recent full-mode scene, captured at render time so Export can place
-   *  markers without regenerating. Null in landscape mode. Its stage fields are
-   *  still `Unmodelled` — see types.ts. */
+   *  markers without regenerating. Null in landscape mode. */
   lastFullScene: Scene | null;
 
   // Settings accessors, injected by main.ts so the panel never reads settings
@@ -81,7 +86,7 @@ export const TownForgePreviewView = class extends ItemView {
   landmarksRowEl: HTMLDivElement;
   landmarksSection: HTMLDivElement;
 
-  constructor(leaf, getExportFolder, getTemplateFolder, getPinTypes, getOpenAfterExport, getGroupNotesByType, getEnableZoomMapExport, getShowTroubleshoot, getScaleMultiplier, getDistanceUnit) {
+  constructor(leaf: WorkspaceLeaf, getExportFolder?: () => string, getTemplateFolder?: () => string, getPinTypes?: () => PinType[], getOpenAfterExport?: () => boolean, getGroupNotesByType?: () => boolean, getEnableZoomMapExport?: () => boolean, getShowTroubleshoot?: () => boolean, getScaleMultiplier?: () => number, getDistanceUnit?: () => string) {
     super(leaf);
     this.state = {
       engine: LATEST_ENGINE,
@@ -152,18 +157,18 @@ export const TownForgePreviewView = class extends ItemView {
       r.createEl("label", { text: labelText, cls: "tf-p-row-label" });
       return r;
     };
-    const sectionLabel = (t: number) => {
+    const sectionLabel = (t: string) => {
       const s = controls.createDiv({ text: t, cls: "tf-p-section-label" });
       return s;
     };
-    const dropdown = (parent, opts: GenerateOptions, cur, onChange) => {
+    const dropdown = <T extends string>(parent: HTMLElement, opts: readonly T[], cur: T, onChange: (v: T) => void) => {
       const sel = parent.createEl("select", { cls: "tf-p-select" });
       for (const o of opts) {
         const opt = sel.createEl("option", { text: o, value: o });
         if (o === cur)
           opt.selected = true;
       }
-      sel.onchange = () => onChange(sel.value);
+      sel.onchange = () => onChange(sel.value as T);
       return sel;
     };
     sectionLabel("Identity");
@@ -194,37 +199,37 @@ export const TownForgePreviewView = class extends ItemView {
       this.markStaleOrRefresh(true);
     };
     const versionRow = row("Map version");
-    const versions = { [`${LATEST_ENGINE} (current)`]: LATEST_ENGINE, [`${ORIGINAL_ENGINE} (original)`]: ORIGINAL_ENGINE };
-    const versionSelect = dropdown(versionRow, Object.keys(versions), Object.keys(versions).find((k) => versions[k] === this.state.engine), (v: number) => {
+    const versions: Record<string, number> = { [`${LATEST_ENGINE} (current)`]: LATEST_ENGINE, [`${ORIGINAL_ENGINE} (original)`]: ORIGINAL_ENGINE };
+    const versionSelect = dropdown(versionRow, Object.keys(versions), Object.keys(versions).find((k) => versions[k] === this.state.engine), (v) => {
       this.state.engine = versions[v];
       this.markStaleOrRefresh(true);
     });
     versionSelect.setAttr("aria-label", "Use version 1 to match a map made before version 2 existed");
     sectionLabel("Place");
-    dropdown(row("Terrain"), TERRAINS, this.state.terrain, (v: number) => {
+    dropdown(row("Terrain"), TERRAINS, this.state.terrain, (v) => {
       this.state.terrain = v;
       this.markStaleOrRefresh(true);
     });
     const dirRow = row("Sea side");
     this.dirRowEl = dirRow;
-    dropdown(dirRow, DIRECTIONS, this.state.direction, (v: number) => {
+    dropdown(dirRow, DIRECTIONS, this.state.direction, (v) => {
       this.state.direction = v;
       this.markStaleOrRefresh(true);
     });
-    dropdown(row("Mode"), ["full", "landscape"], this.state.mode, (v: number) => {
+    dropdown(row("Mode"), ["full", "landscape"], this.state.mode, (v) => {
       this.state.mode = v;
       this.updateVisibility();
       this.markStaleOrRefresh(true);
     });
     const settlementRow = row("Settlement");
     this.settlementRowEl = settlementRow;
-    dropdown(settlementRow, SETTLEMENTS, this.state.settlement, (v: number) => {
+    dropdown(settlementRow, SETTLEMENTS, this.state.settlement, (v) => {
       this.state.settlement = v;
       this.markStaleOrRefresh(true);
     });
     const extentRow = row("Extent");
     this.extentRowEl = extentRow;
-    const extentSelect = dropdown(extentRow, [...EXTENTS], this.state.extent, (v: Extent) => {
+    const extentSelect = dropdown(extentRow, [...EXTENTS], this.state.extent, (v) => {
       this.state.extent = v;
       this.markStaleOrRefresh(true);
     });
@@ -235,8 +240,8 @@ export const TownForgePreviewView = class extends ItemView {
     const autoCb = autoLab.createEl("input", { type: "checkbox" });
     autoCb.checked = this.state.edgesAuto;
     autoLab.createSpan({ text: "auto" });
-    const edgeBoxes = {};
-    for (const e of ["N", "E", "S", "W"]) {
+    const edgeBoxes: Partial<Record<Edge, HTMLInputElement>> = {};
+    for (const e of (["N", "E", "S", "W"] as Edge[])) {
       const l = roadsRow.createEl("label", { cls: "tf-p-edge-label" });
       const cb = l.createEl("input", { type: "checkbox" });
       cb.checked = this.state.edges[e];
@@ -250,12 +255,12 @@ export const TownForgePreviewView = class extends ItemView {
     }
     autoCb.onchange = () => {
       this.state.edgesAuto = autoCb.checked;
-      for (const e of ["N", "E", "S", "W"])
+      for (const e of (["N", "E", "S", "W"] as Edge[]))
         edgeBoxes[e].disabled = autoCb.checked;
       this.markStaleOrRefresh(true);
     };
     sectionLabel("Density");
-    const slider = (labelText: string, min, max, step: number, val, fmt, onChange) => {
+    const slider = (labelText: string, min: number, max: number, step: number, val: number, fmt: (v: number) => string, onChange: (v: number) => void) => {
       const r = row(labelText);
       const s = r.createEl("input", { type: "range", cls: "tf-p-slider" });
       s.min = String(min);
@@ -269,22 +274,22 @@ export const TownForgePreviewView = class extends ItemView {
       s.onchange = () => onChange(parseFloat(s.value));
       return s;
     };
-    slider("Farms", 0, 2, 0.25, this.state.farm, (v: number) => `${v.toFixed(2)}\xD7`, (v: number) => {
+    slider("Farms", 0, 2, 0.25, this.state.farm, (v: number) => `${v.toFixed(2)}\xD7`, (v) => {
       this.state.farm = v;
       this.markStaleOrRefresh(true);
     });
-    slider("Forest", 0, 2, 0.25, this.state.forest, (v: number) => `${v.toFixed(2)}\xD7`, (v: number) => {
+    slider("Forest", 0, 2, 0.25, this.state.forest, (v: number) => `${v.toFixed(2)}\xD7`, (v) => {
       this.state.forest = v;
       this.markStaleOrRefresh(true);
     });
-    this.mountainSlider = slider("Mtn size", 0, 12, 1, this.state.mountain, (v: number) => `${v}`, (v: number) => {
+    this.mountainSlider = slider("Mtn size", 0, 12, 1, this.state.mountain, (v: number) => `${v}`, (v) => {
       this.state.mountain = v;
       this.markStaleOrRefresh(true);
     });
     const mtnRow = row("Mtn edges");
     this.mtnSideRowEl = mtnRow;
-    const mtnEdgeBoxes = {};
-    for (const e of ["N", "E", "S", "W"]) {
+    const mtnEdgeBoxes: Partial<Record<Edge, HTMLInputElement>> = {};
+    for (const e of (["N", "E", "S", "W"] as Edge[])) {
       const l = mtnRow.createEl("label", { cls: "tf-p-edge-label" });
       const cb = l.createEl("input", { type: "checkbox" });
       cb.checked = this.state.mountainEdges[e];
@@ -299,7 +304,7 @@ export const TownForgePreviewView = class extends ItemView {
     this.landmarksSection = sectionLabel("Landmarks");
     const triRow = controls.createDiv({ cls: "tf-p-tri-row" });
     this.landmarksRowEl = triRow;
-    const triBtn = (labelText: string, key: string) => {
+    const triBtn = (labelText: string, key: TriKey) => {
       const b = triRow.createEl("button", { cls: "tf-p-tri-btn" });
       const paint = () => {
         const st = this.state[key];
@@ -327,7 +332,7 @@ export const TownForgePreviewView = class extends ItemView {
     this.canvas = viewport.createEl("canvas", { cls: "tf-p-canvas" });
     const zoomBar = viewport.createDiv({ cls: "tf-p-zoom-bar" });
     zoomBar.addEventListener("pointerdown", (e) => e.stopPropagation());
-    const mkZoomBtn = (label: string, aria, fn) => {
+    const mkZoomBtn = (label: string, aria: string, fn: () => void) => {
       const b = zoomBar.createEl("button", { text: label, cls: "tf-p-zoom-btn" });
       b.setAttr("aria-label", aria);
       b.onclick = (e) => {
@@ -366,7 +371,7 @@ export const TownForgePreviewView = class extends ItemView {
       this.clampPan();
       this.applyView();
     });
-    const endDrag = (e) => {
+    const endDrag = (e: PointerEvent) => {
       if (!dragging)
         return;
       dragging = false;
@@ -461,7 +466,7 @@ export const TownForgePreviewView = class extends ItemView {
   }
   // Mark the preview stale (waiting for Generate) for expensive maps; refresh
   // immediately for cheap ones.  "Cheap" = last generation was fast.
-  markStaleOrRefresh(_bigChange) {
+  markStaleOrRefresh(_bigChange: boolean) {
     this.updateVisibility();
     const expensive = this.lastGenMs > 150 || ["large_city", "metropolis"].includes(this.state.settlement);
     if (expensive) {
@@ -478,9 +483,9 @@ export const TownForgePreviewView = class extends ItemView {
     }
     this.status.setText("Settings changed \u2014 press Generate to update.");
   }
-  overrides() {
+  overrides(): Overrides {
     const s = this.state;
-    const tri = (t: number) => t === "auto" ? void 0 : t === "on";
+    const tri = (t: Tri) => t === "auto" ? void 0 : t === "on";
     return {
       walls: tri(s.walls),
       castle: tri(s.castle),
@@ -492,7 +497,7 @@ export const TownForgePreviewView = class extends ItemView {
       forestDensity: s.forest
     };
   }
-  enabledEdges() {
+  enabledEdges(): EdgeFlags | undefined {
     if (this.state.edgesAuto)
       return void 0;
     const e = this.state.edges;
@@ -501,11 +506,11 @@ export const TownForgePreviewView = class extends ItemView {
   // Concatenated edge string for the mountain overlay, e.g. "NSW" (or "" = none).
   mountainSideString() {
     const m = this.state.mountainEdges;
-    return ["N", "E", "S", "W"].filter((e) => m[e]).join("");
+    return (["N", "E", "S", "W"] as Edge[]).filter((e) => m[e]).join("");
   }
   troubleshootConfig() {
     const s = this.state;
-    const edges = s.edgesAuto ? "auto" : ["N", "E", "S", "W"].filter((e) => s.edges[e]).join("") || "none";
+    const edges = s.edgesAuto ? "auto" : (["N", "E", "S", "W"] as Edge[]).filter((e) => s.edges[e]).join("") || "none";
     const lines = [
       "Town Forge \u2014 config for support (v1.0.3)",
       `engine: ${s.engine}`,
@@ -533,7 +538,7 @@ export const TownForgePreviewView = class extends ItemView {
     if (s.mode === "full" && s.engine > ORIGINAL_ENGINE)
       lines.push(`extent: ${s.extent}`);
     if (!s.edgesAuto)
-      lines.push(`edges: ${["N", "E", "S", "W"].filter((e) => s.edges[e]).join("") || "none"}`);
+      lines.push(`edges: ${(["N", "E", "S", "W"] as Edge[]).filter((e) => s.edges[e]).join("") || "none"}`);
     if (s.farm !== 1)
       lines.push(`farms: ${s.farm}`);
     if (s.forest !== 1)
@@ -546,7 +551,7 @@ export const TownForgePreviewView = class extends ItemView {
     const mountainsActive = s.terrain === "mountain" || s.terrain !== "mountain" && mtnEdges !== "";
     if (mountainsActive && s.mountain !== 6)
       lines.push(`mtnsize: ${s.mountain}`);
-    for (const k of ["walls", "castle", "temple", "market", "barracks", "tower"]) {
+    for (const k of ["walls", "castle", "temple", "market", "barracks", "tower"] as TriKey[]) {
       if (s[k] !== "auto")
         lines.push(`${k}: ${s[k]}`);
     }
@@ -593,15 +598,15 @@ export const TownForgePreviewView = class extends ItemView {
   }
   // Strip characters Obsidian/the filesystem disallow in a path segment, and
   // collapse whitespace so "Port Haven" stays readable as a folder/file name.
-  sanitizeName(raw) {
+  sanitizeName(raw: string) {
     const cleaned = raw.replace(/[\\/:*?"<>|#^[\]]/g, "").replace(/\s+/g, " ").trim();
     return cleaned || "Untitled Map";
   }
   // Ensure a vault folder (and its parents) exists; tolerate it already being
   // there.  Obsidian has no recursive mkdir, so build the path segment by
   // segment.
-  async ensureFolder(folderPath) {
-    const parts = folderPath.split("/").filter((p: Point) => p.length);
+  async ensureFolder(folderPath: string) {
+    const parts = folderPath.split("/").filter((p) => p.length);
     let cur = "";
     for (const part of parts) {
       cur = cur ? `${cur}/${part}` : part;
@@ -641,7 +646,7 @@ export const TownForgePreviewView = class extends ItemView {
       const pngPath = `${folder}/${suffixName}.png`;
       const notePath = `${folder}/${suffixName}.md`;
       await this.app.vault.createBinary(pngPath, buf);
-      let places = [];
+      let places: Place[] = [];
       let noteStats = { fromTemplate: 0, fromDefault: 0 };
       if (this.lastFullScene) {
         const slots = collectSlots(
@@ -708,7 +713,7 @@ export const TownForgePreviewView = class extends ItemView {
       const file = this.app.vault.getAbstractFileByPath(`${tf}/${fname}`);
       if (file && "extension" in file) {
         try {
-          return await this.app.vault.read(file);
+          return await this.app.vault.read(file as TFile);
         } catch {
           // Ignored: unreadable — fall through and try the next candidate.
         }
@@ -738,7 +743,7 @@ export const TownForgePreviewView = class extends ItemView {
   ensureTypeFrontmatter(body: string, type: string, town: string, subtype: string, size: string) {
     body = body.replace(/\r\n/g, "\n");
     const fmMatch = body.match(/^---\n([\s\S]*?)\n---\n?/);
-    const yamlVal = (v: number) => /[:#\-?[\]{},&*!|>'"%@`]/.test(v) ? JSON.stringify(v) : v;
+    const yamlVal = (v: string) => /[:#\-?[\]{},&*!|>'"%@`]/.test(v) ? JSON.stringify(v) : v;
     const hasSub = !!(subtype && subtype.trim());
     const hasSize = !!(size && size.trim());
     if (fmMatch) {
@@ -781,7 +786,7 @@ ${sub}${sz}town: ${yamlVal(town)}
 ${body}`;
   }
   // Fill {{name}}, {{type}}, {{subtype}}, {{size}}, {{town}} tokens; Randomness syntax is left intact.
-  fillTemplate(tpl, name: string, type: string, town: string, subtype: string, size: string) {
+  fillTemplate(tpl: string, name: string, type: string, town: string, subtype: string, size: string) {
     return tpl.replace(/\{\{\s*name\s*\}\}/g, () => name).replace(/\{\{\s*type\s*\}\}/g, () => type).replace(/\{\{\s*subtype\s*\}\}/g, () => subtype ?? "").replace(/\{\{\s*size\s*\}\}/g, () => size ?? "").replace(/\{\{\s*town\s*\}\}/g, () => town);
   }
   // Built-in fallback note when no template exists for a type.
@@ -793,17 +798,17 @@ ${body}`;
   // custom JS hook (power users — may call other plugins like Randomness).
   // A failing or empty JS hook falls back to the built-in generator so a bad
   // hook never breaks the export.
-  async resolveNames(slots, town: string) {
+  async resolveNames(slots: Slot[], town: string): Promise<Place[]> {
     const types = new Map(this.getPinTypes().map((t) => [t.id, t]));
-    const usedByType = /* @__PURE__ */ new Map();
-    const places = [];
+    const usedByType = /* @__PURE__ */ new Map<string, Set<string>>();
+    const places: Place[] = [];
     for (const slot of slots) {
       const t = types.get(slot.pinTypeId);
       if (!t)
         continue;
       let used = usedByType.get(t.id);
       if (!used) {
-        used = /* @__PURE__ */ new Set();
+        used = /* @__PURE__ */ new Set<string>();
         usedByType.set(t.id, used);
       }
       let name = "";
@@ -842,7 +847,7 @@ ${body}`;
   // town, type, index, subtypes (the configured subtype list for this pin).
   // May resolve to EITHER a string (the name; subtype empty) OR an object
   // { name, subtype } — the correlated path, where one roll yields both.
-  async runNameHook(body: string, ctx: CanvasRenderingContext2D) {
+  async runNameHook(body: string, ctx: NameHookContext): Promise<{ name: string; subtype: string }> {
     const app = this.app;
     const rdm = app.plugins?.plugins?.["randomness"];
     const api = rdm?.api;
@@ -874,9 +879,9 @@ ${body}`;
   // of folder — stay unambiguous and the pins keep working.  Templates are
   // cached per type to avoid re-reading.  Returns counts so the caller can tell
   // the user whether templates were found.
-  async writePlaceNotes(places, folder: string, town: string, size: string) {
-    const tplCache = /* @__PURE__ */ new Map();
-    const usedTitles = /* @__PURE__ */ new Set();
+  async writePlaceNotes(places: Place[], folder: string, town: string, size: string) {
+    const tplCache = /* @__PURE__ */ new Map<string, string | null>();
+    const usedTitles = /* @__PURE__ */ new Set<string>();
     const ensuredFolders = /* @__PURE__ */ new Set([folder]);
     const group = this.getGroupNotesByType();
     let fromTemplate = 0;
@@ -947,7 +952,7 @@ ${body}`;
     else
       this.panY = Math.min(0, Math.max(minY, this.panY));
   }
-  zoomBy(factor, centre: Point) {
+  zoomBy(factor: number, centre: Point) {
     const vw = this.viewport.clientWidth;
     const vh = this.viewport.clientHeight || this.canvas.clientHeight;
     const cx = centre ? centre.x : vw / 2;
@@ -971,7 +976,7 @@ ${body}`;
   }
   refresh() {
     const s = this.state;
-    const opts = {
+    const opts: GenerateOptions = {
       roughness: s.roughness,
       octaves: s.octaves,
       riverWidth: 0.06,

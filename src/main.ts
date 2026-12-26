@@ -1,12 +1,12 @@
 import { Notice, Plugin, PluginSettingTab, Setting, TFile } from "obsidian";
-import type { MarkdownPostProcessorContext } from "obsidian";
+import type { App, ButtonComponent, CompanionPlugin, FrontMatterCache, MarkdownPostProcessorContext } from "obsidian";
 import { BUILDING_IMAGES, BUILDING_KEY } from "./buildingkey";
 import { TOWN_FORGE_VIEW, TownForgePreviewView } from "./panel";
 import { DEFAULT_PIN_TYPES, newCustomPinType, parsePinTypesJson, pinTypesToJson } from "./pintypes";
 import { engineFor, LATEST_ENGINE, MAP_SIZE_BY_SIZE, ORIGINAL_ENGINE } from "./engines";
 import { EXTENTS } from "./engine2/extent";
 import { setEngineLine } from "./upgrade";
-import type { MapConfig, TownForgeSettings } from "./types";
+import type { MapConfig, PinType, TownForgeSettings } from "./types";
 
 export const VALID_TERRAINS = ["inland", "coastal", "river", "lake", "mountain"];
 // Bundled place-note templates (the "portrait edition") — seeded into
@@ -44,7 +44,7 @@ export const DEFAULT_SETTINGS = {
   showTroubleshoot: false,
   offerUpgrade: true
 };
-export const SIZE_BASE_DISTANCE = {
+export const SIZE_BASE_DISTANCE: Record<string, number> = {
   hamlet: 1.5,
   village: 2.5,
   small_town: 4,
@@ -59,7 +59,7 @@ export const LANDSCAPE_BASE_DISTANCE = 10;
 export const VALID_SETTLEMENTS = ["hamlet", "village", "small_town", "town", "large_town", "small_city", "city", "large_city", "metropolis"];
 // Pull a `from: [[Note]]` (or `source: [[Note]]`) line out of a map block, so a
 // block can draw a map from ANOTHER note's Properties. Returns { linkpath } or null.
-export function extractSourceLink(source: string) {
+export function extractSourceLink(source: string): { linkpath: string | null } | null {
   for (const rawLine of source.split("\n")) {
     const line = rawLine.trim();
     if (!line || line.startsWith("#"))
@@ -80,8 +80,8 @@ export function extractSourceLink(source: string) {
 // Turn `townforge-<key>` / `townforge_<key>` note Properties into the same
 // "key: value" lines parseConfig already understands. Lists become joined
 // letters (edges: [N, E] -> "NE"); booleans become on/off (checkbox landmarks).
-export function frontmatterToConfigLines(fm) {
-  const lines = [];
+export function frontmatterToConfigLines(fm: Record<string, unknown> | null): string[] {
+  const lines: string[] = [];
   if (!fm || typeof fm !== "object")
     return lines;
   for (const rawKey of Object.keys(fm)) {
@@ -105,7 +105,7 @@ export function frontmatterToConfigLines(fm) {
   return lines;
 }
 export function parseConfig(source: string) {
-  const errors = [];
+  const errors: string[] = [];
   const config: MapConfig = {
     terrain: "coastal",
     seed: "townforge",
@@ -284,13 +284,16 @@ export function parseConfig(source: string) {
   }
   return { config, errors };
 }
+/** Older Obsidian versions put the note's properties straight on the context. */
+type BlockContext = MarkdownPostProcessorContext & { frontmatter?: FrontMatterCache };
+
 export const TownForgePlugin = class extends Plugin {
   // Declaration only, so the compiler knows the field exists and what shape it
   // has. Deliberately NOT called `settings` — Obsidian 1.13 put a `settings`
   // property on Plugin itself, which is what tripped the 1.2.0 review.
   tfSettings: TownForgeSettings;
 
-  constructor(...args) {
+  constructor(...args: ConstructorParameters<typeof Plugin>) {
     super(...args);
     this.tfSettings = DEFAULT_SETTINGS;
   }
@@ -377,7 +380,7 @@ export const TownForgePlugin = class extends Plugin {
       const path = `${folder}/${name}`;
       const existing = vault.getAbstractFileByPath(path);
       if (existing) {
-        await vault.modify(existing, content);
+        await vault.modify(existing as TFile, content);
         updated++;
       } else {
         await vault.create(path, content);
@@ -395,7 +398,7 @@ export const TownForgePlugin = class extends Plugin {
   // etc.) take effect immediately without reopening the view.
   refreshOpenPanels() {
     for (const leaf of this.app.workspace.getLeavesOfType(TOWN_FORGE_VIEW)) {
-      const view = leaf.view;
+      const view = leaf.view as InstanceType<typeof TownForgePreviewView>;
       if (view && typeof view.rebuild === "function")
         view.rebuild();
     }
@@ -416,10 +419,10 @@ export const TownForgePlugin = class extends Plugin {
   // Merge note Properties into a map block. Base layer comes from frontmatter -
   // either the note the block sits in, or, if the block has `from: [[Note]]`,
   // that other note. Explicit lines in the block always win over Properties.
-  applyPropertyConfig(source: string, ctx: CanvasRenderingContext2D) {
-    const extraErrors = [];
+  applyPropertyConfig(source: string, ctx: BlockContext) {
+    const extraErrors: string[] = [];
     const app = this.app;
-    let fm = null;
+    let fm: FrontMatterCache | null = null;
     const link = extractSourceLink(source);
     if (link && link.linkpath) {
       const dest = app.metadataCache ? app.metadataCache.getFirstLinkpathDest(link.linkpath, ctx && ctx.sourcePath ? ctx.sourcePath : "") : null;
@@ -436,7 +439,7 @@ export const TownForgePlugin = class extends Plugin {
       if (!fm && ctx && ctx.sourcePath && app.vault) {
         const self = app.vault.getAbstractFileByPath(ctx.sourcePath);
         if (self && app.metadataCache) {
-          const cache = app.metadataCache.getFileCache(self);
+          const cache = app.metadataCache.getFileCache(self as TFile);
           fm = cache && cache.frontmatter ? cache.frontmatter : null;
         }
       }
@@ -480,7 +483,7 @@ export const TownForgePlugin = class extends Plugin {
     bar.empty();
     bar.createSpan({ text: `Could not edit this block here. Add the line "engine: ${LATEST_ENGINE}" to it yourself.` });
   }
-  renderBlock(source: string, el, ctx: CanvasRenderingContext2D) {
+  renderBlock(source: string, el: HTMLElement, ctx: MarkdownPostProcessorContext) {
     const applied = this.applyPropertyConfig(source, ctx);
     const { config, errors } = parseConfig(applied.source);
     for (const m of applied.errors)
@@ -557,7 +560,7 @@ export const TownForgePlugin = class extends Plugin {
 export const TownForgeSettingTab = class extends PluginSettingTab {
   plugin: InstanceType<typeof TownForgePlugin>;
 
-  constructor(app, plugin) {
+  constructor(app: App, plugin: InstanceType<typeof TownForgePlugin>) {
     super(app, plugin);
     this.plugin = plugin;
   }
@@ -609,7 +612,7 @@ export const TownForgeSettingTab = class extends PluginSettingTab {
         })
       );
       new Setting(containerEl).setName("Pre-made map content").setDesc("Install the items below to add pre-made templates built to work together with Town Forge, TTRPG Tools - Maps, Randomness, Heraldry Weaver and more \u2014 giving you 1-click maps that self-populate with places, people, items and adventure hooks. Step 1: write the place-note templates. Step 2: send their pin icons to TTRPG Tools - Maps.").setHeading();
-      let _tfCreateBtn = null;
+      let _tfCreateBtn: ButtonComponent | null = null;
       new Setting(containerEl).setName("Create place templates").setDesc('Writes the ready-made place notes (Shop, Inn, Tavern, Castle, Temple and more) into the template folder above. When a place is pinned, the matching note fills itself in with a rolled name, keeper and NPCs. First get the checklist below all green - without the Randomness generators the notes come out blank. Safe to click again after updates; it only overwrites these 15 names.').addExtraButton(
         (b) => b.setIcon("dice").setTooltip("Get Randomness (rolls the content + portraits)").onClick(() => {
           window.open("obsidian://show-plugin?id=randomness");
@@ -634,7 +637,7 @@ export const TownForgeSettingTab = class extends PluginSettingTab {
               const r = await this.plugin.seedPlaceTemplates();
               new Notice(`Town Forge: templates ready in "${this.plugin.tfSettings.templateFolder}" (${r.created} created, ${r.updated} updated).` + (r.excluded ? " Added it to Templater's excluded folders so Templater won't auto-run the templates." : ""), r.excluded ? 9000 : 4000);
             } catch (e) {
-              new Notice("Town Forge: template creation failed - " + (e && e.message ? e.message : String(e)), 8000);
+              new Notice("Town Forge: template creation failed - " + (e && (e as Error).message ? (e as Error).message : String(e)), 8000);
             }
           });
         }
@@ -643,7 +646,7 @@ export const TownForgeSettingTab = class extends PluginSettingTab {
       _tfSteps.setText("Checking set-up…");
       void (async () => {
         const app2 = this.app || this.plugin.app;
-        const registry = app2.plugins && app2.plugins.plugins ? app2.plugins.plugins : {};
+        const registry = app2.plugins && app2.plugins.plugins ? app2.plugins.plugins : {} as Record<string, CompanionPlugin | undefined>;
         // Step 1 - Randomness enabled with a usable API.
         const rnd = registry["randomness"] || null;
         const api = rnd && rnd.api ? rnd.api : null;
@@ -653,7 +656,7 @@ export const TownForgeSettingTab = class extends PluginSettingTab {
         if (canDetect) {
           try {
             const names = await api.tables();
-            hubReady = new Set(names.map((n: number) => String(n).toLowerCase())).has("tf-inn");
+            hubReady = new Set(names.map((n) => String(n).toLowerCase())).has("tf-inn");
           } catch { canDetect = false; }
         }
         // Step 4 - portrait pack (adds NPC faces; templates degrade gracefully without it).
@@ -668,16 +671,16 @@ export const TownForgeSettingTab = class extends PluginSettingTab {
         // device-local setting (app.loadLocalStorage "templater-local-settings"),
         // NOT in tp.settings; older Templater kept it in tp.settings, so check both.
         const tp = registry["templater-obsidian"] || null;
-        let tpTrigger = void 0;
+        let tpTrigger: boolean | undefined = void 0;
         try {
-          const tpLocal = typeof app2.loadLocalStorage === "function" ? app2.loadLocalStorage("templater-local-settings") : null;
+          const tpLocal = typeof app2.loadLocalStorage === "function" ? app2.loadLocalStorage("templater-local-settings") as { trigger_on_file_creation?: boolean } | null : null;
           if (tpLocal && typeof tpLocal.trigger_on_file_creation === "boolean") tpTrigger = tpLocal.trigger_on_file_creation;
           else if (tp && tp.settings && typeof tp.settings.trigger_on_file_creation === "boolean") tpTrigger = tp.settings.trigger_on_file_creation;
         } catch { tpTrigger = void 0; }
 
         _tfSteps.empty();
         _tfSteps.createDiv({ text: "Set-up checklist - do these in order:", cls: "tf-s-steps-head" });
-        const row = (state, text: string) => {
+        const row = (state: boolean | "warn", text: string) => {
           const mark = state === true ? "✅" : state === "warn" ? "⚠️" : "❌";
           const d = _tfSteps.createDiv({ text: `${mark} ${text}`, cls: "tf-s-steps-row" });
           return d;
@@ -725,7 +728,7 @@ export const TownForgeSettingTab = class extends PluginSettingTab {
               let zm = app2.plugins.plugins["zoom-map"];
               if (!zm) { new Notice("TTRPG Tools - Maps is installed but not enabled - enable it first.", 7000); return; }
               if (!Array.isArray(zm.settings.icons)) zm.settings.icons = [];
-              let byKey = new Map(zm.settings.icons.map((i: number) => [i.key, i]));
+              let byKey = new Map(zm.settings.icons.map((i) => [i.key, i]));
               let added = 0, updated = 0;
               for (let k = 0; k < TF_ICON_LIBRARY.length; k++) {
                 let ic = TF_ICON_LIBRARY[k];
@@ -736,7 +739,7 @@ export const TownForgeSettingTab = class extends PluginSettingTab {
               await zm.saveSettings();
               new Notice("Town Forge: sent " + TF_ICON_LIBRARY.length + " pin icons to TTRPG Tools - Maps (" + added + " added, " + updated + " updated).");
             } catch (e) {
-              new Notice("Town Forge: sending icons failed - " + (e && e.message ? e.message : String(e)), 8000);
+              new Notice("Town Forge: sending icons failed - " + (e && (e as Error).message ? (e as Error).message : String(e)), 8000);
             }
           })
         );
@@ -773,7 +776,7 @@ export const TownForgeSettingTab = class extends PluginSettingTab {
     );
   }
   // ---- Pin types editor (hybrid: structured rows + JSON advanced) ----------
-  renderPinTypes(containerEl) {
+  renderPinTypes(containerEl: HTMLElement) {
     containerEl.createEl("h3", { text: "Town Forge \u2014 pin types" });
     containerEl.createEl("p", {
       text: "Each pin type places markers on the map and writes a note per place. Anchored types pin a real structure (castle, dock\u2026); sampled types scatter over houses (shops, inns\u2026). Counts are a random range; \u201Cscaled\u201D counts grow with settlement size. Names use built-in word lists by default, or a custom JS hook for power users.",
@@ -821,14 +824,14 @@ export const TownForgeSettingTab = class extends PluginSettingTab {
   }
   // Collapsible visual key: each drawn building, what it is, and the template
   // the anchoring pin type requests.
-  renderBuildingKey(containerEl) {
+  renderBuildingKey(containerEl: HTMLElement) {
     const details = containerEl.createEl("details", { cls: "tf-s-key-details" });
     details.createEl("summary", { text: "Building key \u2014 what each map building is", cls: "tf-s-key-summary" });
     details.createEl("p", {
       text: "These are the buildings Town Forge draws on the map. Each row shows the building, what anchors to it, and the template note its pin type requests (named after the note type). Sampled types (shops, etc.) have no unique building \u2014 they sit on ordinary houses.",
       cls: "setting-item-description"
     });
-    const byAnchor = /* @__PURE__ */ new Map();
+    const byAnchor = /* @__PURE__ */ new Map<string, PinType>();
     for (const t of this.plugin.tfSettings.pinTypes) {
       if (!t.enabled)
         continue;
@@ -856,7 +859,7 @@ export const TownForgeSettingTab = class extends PluginSettingTab {
       }
     }
   }
-  renderPinTypeRow(host, t: number, index, redraw) {
+  renderPinTypeRow(host: HTMLElement, t: PinType, index: number, redraw: () => void) {
     const save = async () => {
       await this.plugin.saveSettings();
     };
@@ -878,7 +881,7 @@ export const TownForgeSettingTab = class extends PluginSettingTab {
       redraw();
     };
     const grid = card.createDiv({ cls: "tf-s-pin-grid" });
-    const field = (label: string, widthEm) => {
+    const field = (label: string, widthEm: number) => {
       const wrap = grid.createDiv({ cls: "tf-s-pin-field" });
       wrap.setCssStyles({ minWidth: `${widthEm}em` });
       wrap.createEl("label", { text: label, cls: "tf-s-pin-field-label" });
@@ -985,7 +988,7 @@ return { name, subtype };`;
     subIn.value = (t.subtypes ?? []).join(", ");
     subIn.placeholder = "e.g. general, weapon, armor, alchemy, magic";
     subIn.onchange = async () => {
-      const arr = subIn.value.split(",").map((s: number) => s.trim()).filter((s: number) => s.length);
+      const arr = subIn.value.split(",").map((s) => s.trim()).filter((s) => s.length);
       t.subtypes = arr.length ? arr : void 0;
       await save();
     };

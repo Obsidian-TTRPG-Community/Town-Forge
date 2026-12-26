@@ -15,12 +15,29 @@ declare module "obsidian" {
     plugins: {
       /** Every installed plugin's manifest, keyed by plugin id. */
       manifests: Record<string, { id: string; name: string; version: string } | undefined>;
-      /**
-       * Instances of *enabled* plugins only, keyed by plugin id. Third-party
-       * shapes we don't own (Randomness exposes `.api`, etc), so `any` here is
-       * the honest type rather than a cast at every call site.
-       */
-      plugins: Record<string, any>;
+      /** Instances of *enabled* plugins only, keyed by plugin id. */
+      plugins: Record<string, CompanionPlugin | undefined>;
     };
+  }
+
+  /**
+   * The parts of other people's plugins Town Forge touches. We don't own these
+   * shapes, so everything is optional and has to be checked before use.
+   */
+  interface CompanionPlugin {
+    /** Randomness. */
+    api?: {
+      tables?: () => Promise<unknown[]> | unknown[];
+      portraits?: { available: () => Promise<boolean> | boolean };
+    };
+    settings?: {
+      /** Templater. */
+      ignore_folders_on_creation?: { folder: string }[];
+      trigger_on_file_creation?: boolean;
+      /** TTRPG Tools: Maps. */
+      icons?: { key: string }[];
+    };
+    save_settings?: () => unknown;
+    saveSettings?: () => unknown;
   }
 }

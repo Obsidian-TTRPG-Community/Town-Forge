@@ -4,6 +4,10 @@ import type { HeightField, Mountain, Point, Poly, SpinePoint } from "../types";
 
 
 
+
+
+
+
 export function makeFieldNoise(seed: number) {
   const perm = new Uint8Array(512);
   const p = new Uint8Array(256);
