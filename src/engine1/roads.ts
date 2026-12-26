@@ -1,11 +1,15 @@
 import { pointInPolygon } from "./geometry";
+import type { CostGrid, EdgeFlags, Pair, Point, Poly, Rng, Road, Scene } from "../types";
+
+/** Where the main road crosses the river. */
+export interface Crossing { centre: Point; banks: Record<string, Point> }
 
 export const GRID_W = 100;
 export const GRID_H = 100;
 export const MOUNTAIN_COST = 45;
 export const INF = Infinity;
 export const SQRT2 = Math.SQRT2;
-export function buildCostGrid(scene, w, h) {
+export function buildCostGrid(scene: Scene, w: number, h: number) {
   const cellW = w / GRID_W;
   const cellH = h / GRID_H;
   const grid = [];
@@ -119,15 +123,15 @@ export function buildCostGrid(scene, w, h) {
   }
   return { grid, cellW, cellH };
 }
-export function worldToGrid(pt, cellW, cellH) {
+export function worldToGrid(pt: Point, cellW: number, cellH: number): Pair {
   const ix = Math.max(0, Math.min(GRID_W - 1, Math.floor(pt.x / cellW)));
   const iy = Math.max(0, Math.min(GRID_H - 1, Math.floor(pt.y / cellH)));
   return [ix, iy];
 }
-export function gridToWorld(cell, cellW, cellH) {
+export function gridToWorld(cell: Pair, cellW: number, cellH: number) {
   return { x: (cell[0] + 0.5) * cellW, y: (cell[1] + 0.5) * cellH };
 }
-export function nearestPassable(grid, cell, maxSearch = 8) {
+export function nearestPassable(grid: CostGrid, cell: Pair, maxSearch = 8): Pair | null {
   const [ix0, iy0] = cell;
   for (let radius = 1; radius <= maxSearch; radius++) {
     for (let dy = -radius; dy <= radius; dy++) {
@@ -222,7 +226,7 @@ export const NEIGHBOURS = [
   [0, 1, 1],
   [1, 1, SQRT2]
 ];
-export function astar(grid, start, goal) {
+export function astar(grid: CostGrid, start: Pair, goal: Pair): Pair[] | null {
   if (grid[start[1]][start[0]] === INF) {
     const s = nearestPassable(grid, start);
     if (s === null)
@@ -235,17 +239,17 @@ export function astar(grid, start, goal) {
       return null;
     goal = gl;
   }
-  const h = (ix, iy) => {
+  const h = (ix: number, iy: number) => {
     const dx = Math.abs(ix - goal[0]);
     const dy = Math.abs(iy - goal[1]);
     return dx + dy + (SQRT2 - 2) * Math.min(dx, dy);
   };
-  const key = (ix, iy) => iy * GRID_W + ix;
+  const key = (ix: number, iy: number) => iy * GRID_W + ix;
   const heap = new MinHeap();
   heap.push({ f: h(start[0], start[1]), g: 0, ix: start[0], iy: start[1] });
-  const cameFrom = /* @__PURE__ */ new Map();
-  const visited = /* @__PURE__ */ new Set();
-  const gScore = /* @__PURE__ */ new Map();
+  const cameFrom = /* @__PURE__ */ new Map<number, number>();
+  const visited = /* @__PURE__ */ new Set<number>();
+  const gScore = /* @__PURE__ */ new Map<number, number>();
   gScore.set(key(start[0], start[1]), 0);
   const START = key(start[0], start[1]);
   while (heap.size > 0) {
@@ -255,7 +259,7 @@ export function astar(grid, start, goal) {
       continue;
     visited.add(ck);
     if (cur.ix === goal[0] && cur.iy === goal[1]) {
-      const path = [];
+      const path: Pair[] = [];
       let c = ck;
       for (; ; ) {
         path.push([c % GRID_W, Math.floor(c / GRID_W)]);
@@ -297,10 +301,10 @@ export function astar(grid, start, goal) {
   }
   return null;
 }
-export function pathToPolyline(path, cellW, cellH) {
+export function pathToPolyline(path: Pair[], cellW: number, cellH: number) {
   return path.map((c) => gridToWorld(c, cellW, cellH));
 }
-export function chaikinOpen(pts, iters = 3) {
+export function chaikinOpen(pts: Poly, iters = 3) {
   let out = pts;
   for (let k = 0; k < iters; k++) {
     if (out.length < 3)
@@ -317,7 +321,7 @@ export function chaikinOpen(pts, iters = 3) {
   }
   return out;
 }
-export function edgeNormal(pt, w, h, edgeMargin = 8) {
+export function edgeNormal(pt: Point, w: number, h: number, edgeMargin = 8) {
   let nx = 0;
   let ny = 0;
   if (pt.x <= edgeMargin)
@@ -333,7 +337,7 @@ export function edgeNormal(pt, w, h, edgeMargin = 8) {
     return null;
   return { x: nx / l, y: ny / l };
 }
-export function extendEndpointsOffMapAt(pts, w, h, end, overshootFrac = 0.03) {
+export function extendEndpointsOffMapAt(pts: Poly, w: number, h: number, end: string, overshootFrac = 0.03) {
   if (pts.length < 2)
     return pts;
   const overshoot = Math.min(w, h) * overshootFrac;
@@ -349,14 +353,14 @@ export function extendEndpointsOffMapAt(pts, w, h, end, overshootFrac = 0.03) {
   }
   return out;
 }
-export function extendEndpointsOffMap(pts, w, h, overshootFrac = 0.03) {
+export function extendEndpointsOffMap(pts: Poly, w: number, h: number, overshootFrac = 0.03) {
   if (pts.length < 2)
     return pts;
   let out = extendEndpointsOffMapAt(pts, w, h, "start", overshootFrac);
   out = extendEndpointsOffMapAt(out, w, h, "end", overshootFrac);
   return out;
 }
-export function pickEdgeInboundPoint(rng, edge, w, h, usedT, grid, cellW, cellH) {
+export function pickEdgeInboundPoint(rng: Rng, edge: string, w: number, h: number, usedT: number[], grid: CostGrid, cellW: number, cellH: number) {
   for (let attempt = 0; attempt < 30; attempt++) {
     const t = 0.2 + rng() * 0.6;
     if (usedT.some((t2) => Math.abs(t - t2) < 0.22))
@@ -392,7 +396,7 @@ export function pickEdgeInboundPoint(rng, edge, w, h, usedT, grid, cellW, cellH)
   }
   return null;
 }
-export function waterSideOfPoint(pt, scene, w, h) {
+export function waterSideOfPoint(pt: Point, scene: Scene, w: number, h: number) {
   const cline = scene.centreline;
   if (!cline || cline.length < 2)
     return "A";
@@ -410,12 +414,12 @@ export function waterSideOfPoint(pt, scene, w, h) {
   const side = dx * perpX + dy * perpY;
   return side >= 0 ? "A" : "B";
 }
-export function findMeetingPoint(rng, grid, w, h, cellW, cellH, scene, sideFilter, edgesOnThisSide) {
+export function findMeetingPoint(rng: Rng, grid: CostGrid, w: number, h: number, cellW: number, cellH: number, scene: Scene, sideFilter: string, edgesOnThisSide: Poly) {
   let cxT = w * 0.5;
   let cyT = h * 0.5;
   if (edgesOnThisSide && edgesOnThisSide.length) {
-    cxT = edgesOnThisSide.reduce((s, p) => s + p.x, 0) / edgesOnThisSide.length;
-    cyT = edgesOnThisSide.reduce((s, p) => s + p.y, 0) / edgesOnThisSide.length;
+    cxT = edgesOnThisSide.reduce((s: number, p: Point) => s + p.x, 0) / edgesOnThisSide.length;
+    cyT = edgesOnThisSide.reduce((s: number, p: Point) => s + p.y, 0) / edgesOnThisSide.length;
     let pull;
     if (edgesOnThisSide.length === 1)
       pull = 0.6;
@@ -431,7 +435,7 @@ export function findMeetingPoint(rng, grid, w, h, cellW, cellH, scene, sideFilte
   const water = scene.water;
   const ridges = scene.ridges;
   const searchBand = water && (scene.terrain === "river" || scene.terrain === "lake" || scene.terrain === "coastal") ? Math.min(w, h) * 0.42 : band;
-  const ok = (pt) => {
+  const ok = (pt: Point) => {
     if (water) {
       if (pointInPolygon(pt, water))
         return false;
@@ -454,7 +458,7 @@ export function findMeetingPoint(rng, grid, w, h, cellW, cellH, scene, sideFilte
   };
   const isWaterTerrain = !!water && (scene.terrain === "river" || scene.terrain === "lake" || scene.terrain === "coastal");
   const waterStandoff = Math.min(w, h) * 0.06;
-  const distToWaterEdge = (pt) => {
+  const distToWaterEdge = (pt: Point) => {
     if (!water)
       return Infinity;
     let best = Infinity;
@@ -500,7 +504,7 @@ export function findMeetingPoint(rng, grid, w, h, cellW, cellH, scene, sideFilte
     return bestCand;
   return null;
 }
-export function clearShorePenaltyNear(grid, pt, cellW, cellH, radius = 2) {
+export function clearShorePenaltyNear(grid: CostGrid, pt: Point, cellW: number, cellH: number, radius = 2) {
   const ix0 = Math.max(0, Math.min(GRID_W - 1, Math.floor(pt.x / cellW)));
   const iy0 = Math.max(0, Math.min(GRID_H - 1, Math.floor(pt.y / cellH)));
   for (let dy = -radius; dy <= radius; dy++) {
@@ -519,7 +523,7 @@ export function clearShorePenaltyNear(grid, pt, cellW, cellH, radius = 2) {
     }
   }
 }
-export function bankEndpointForBridge(bridgePt, scene, w, h, side) {
+export function bankEndpointForBridge(bridgePt: Point, scene: Scene, w: number, h: number, side: string) {
   const cline = scene.centreline;
   const water = scene.water;
   if (!cline || !water)
@@ -559,7 +563,7 @@ export function bankEndpointForBridge(bridgePt, scene, w, h, side) {
   }
   return { x: lastIn.x + dx * 30, y: lastIn.y + dy * 30 };
 }
-export function routeRoad(grid, p1, p2, cellW, cellH, w, h, endExtends) {
+export function routeRoad(grid: CostGrid, p1: Point, p2: Point, cellW: number, cellH: number, w: number, h: number, endExtends: [boolean, boolean]) {
   const c1 = worldToGrid(p1, cellW, cellH);
   const c2 = worldToGrid(p2, cellW, cellH);
   const path = astar(grid, c1, c2);
@@ -580,7 +584,7 @@ export function routeRoad(grid, p1, p2, cellW, cellH, w, h, endExtends) {
     polyline = extendEndpointsOffMapAt(polyline, w, h, "end");
   return polyline;
 }
-export function stampRoadCostWeighted(grid, polyline, cellW, cellH, nearEndFactor = 20, farFactor = 4, radius = 3) {
+export function stampRoadCostWeighted(grid: CostGrid, polyline: Poly, cellW: number, cellH: number, nearEndFactor = 20, farFactor = 4, radius = 3) {
   const n = polyline.length;
   const stamped = /* @__PURE__ */ new Set();
   for (let i = 0; i < n; i++) {
@@ -608,7 +612,7 @@ export function stampRoadCostWeighted(grid, polyline, cellW, cellH, nearEndFacto
     }
   }
 }
-export function closestPointOnPolylines(target, polylines) {
+export function closestPointOnPolylines(target: Point, polylines: Poly[]) {
   let best = null;
   let bestD = Infinity;
   for (const poly of polylines) {
@@ -636,7 +640,7 @@ export function closestPointOnPolylines(target, polylines) {
   }
   return best;
 }
-export function choosePrimaryPair(entries, scene, terrain, w, h) {
+export function choosePrimaryPair(entries: { pt: Point; edge: string }[], scene: Scene, terrain: string, w: number, h: number) {
   const n = entries.length;
   if (n < 2)
     return null;
@@ -650,7 +654,7 @@ export function choosePrimaryPair(entries, scene, terrain, w, h) {
       }
     }
   }
-  const opposites = { N: "S", S: "N", E: "W", W: "E" };
+  const opposites: Record<string, string> = { N: "S", S: "N", E: "W", W: "E" };
   for (let i = 0; i < n; i++) {
     for (let j = i + 1; j < n; j++) {
       if (entries[j].edge === opposites[entries[i].edge])
@@ -659,7 +663,7 @@ export function choosePrimaryPair(entries, scene, terrain, w, h) {
   }
   return [0, 1];
 }
-export function computeTownSite(roads, bridge, w, h) {
+export function computeTownSite(roads: Road[], bridge: Crossing, w: number, h: number) {
   if (!roads.length)
     return null;
   if (bridge)
@@ -670,7 +674,7 @@ export function computeTownSite(roads, bridge, w, h) {
     return null;
   if (!branches.length) {
     const pts = primaries[0].points;
-    const nearEdge = (p) => p.x <= 12 || p.x >= w - 12 || p.y <= 12 || p.y >= h - 12;
+    const nearEdge = (p: Point) => p.x <= 12 || p.x >= w - 12 || p.y <= 12 || p.y >= h - 12;
     const startNear = nearEdge(pts[0]);
     const endNear = nearEdge(pts[pts.length - 1]);
     const centralPoint = () => {
@@ -695,15 +699,15 @@ export function computeTownSite(roads, bridge, w, h) {
   }
   const xs = branches.map((b) => b.points[b.points.length - 1].x);
   const ys = branches.map((b) => b.points[b.points.length - 1].y);
-  return { x: xs.reduce((s, v) => s + v, 0) / xs.length, y: ys.reduce((s, v) => s + v, 0) / ys.length };
+  return { x: xs.reduce((s: number, v: number) => s + v, 0) / xs.length, y: ys.reduce((s: number, v: number) => s + v, 0) / ys.length };
 }
-export function findOpenTownsite(rng, grid, w, h, cellW, cellH, scene, terrain) {
+export function findOpenTownsite(rng: Rng, grid: CostGrid, w: number, h: number, cellW: number, cellH: number, scene: Scene, terrain: string) {
   const water = scene.water;
   let best = null;
   let bestScore = Infinity;
   const cx = w / 2;
   const cy = h / 2;
-  const neighbourhoodBlock = (ix, iy) => {
+  const neighbourhoodBlock = (ix: number, iy: number) => {
     let blocked = 0;
     let total = 0;
     for (let dy = -3; dy <= 3; dy++) {
@@ -752,7 +756,7 @@ export function findOpenTownsite(rng, grid, w, h, cellW, cellH, scene, terrain) 
   }
   return best;
 }
-export function fallbackNetwork(rng, grid, w, h, cellW, cellH, scene, terrain) {
+export function fallbackNetwork(rng: Rng, grid: CostGrid, w: number, h: number, cellW: number, cellH: number, scene: Scene, terrain: string) {
   const town = findOpenTownsite(rng, grid, w, h, cellW, cellH, scene, terrain);
   if (town === null)
     return [];
@@ -784,14 +788,14 @@ export function fallbackNetwork(rng, grid, w, h, cellW, cellH, scene, terrain) {
   const stubEnd = { x: town.x + dx / dl * stubLen, y: town.y + dy / dl * stubLen };
   return [{ points: [town, stubEnd], class: "arterial", role: "primary", side: "A", town_site: town }];
 }
-export function pullTownSiteToCoast(townSite, scene, w, h) {
+export function pullTownSiteToCoast(townSite: Point, scene: Scene, w: number, h: number) {
   const water = scene.water;
   if (!water || water.length < 2)
     return townSite;
   const beachDist = Math.min(w, h) * 0.02;
   const harbourOffset = beachDist + 8;
   const edgeMargin = harbourOffset + 6;
-  const onCanvas = (px, py) => px >= -edgeMargin && px <= w + edgeMargin && py >= -edgeMargin && py <= h + edgeMargin;
+  const onCanvas = (px: number, py: number) => px >= -edgeMargin && px <= w + edgeMargin && py >= -edgeMargin && py <= h + edgeMargin;
   const tx = townSite.x;
   const ty = townSite.y;
   let bestD2 = Infinity;
@@ -882,7 +886,7 @@ export function pullTownSiteToCoast(townSite, scene, w, h) {
   hy = Math.max(edgeMargin, Math.min(h - edgeMargin, hy));
   return { x: hx, y: hy };
 }
-export function finalizeWithPull(roads, scene, terrain, w, h, bridge = null) {
+export function finalizeWithPull(roads: Road[], scene: Scene, terrain: string, w: number, h: number, bridge: Crossing = null) {
   if (!roads.length)
     return roads;
   let townSite = null;
@@ -911,19 +915,19 @@ export function finalizeWithPull(roads, scene, terrain, w, h, bridge = null) {
   }
   return roads;
 }
-export function buildRoadNetwork(rng, scene, w, h, terrain, enabledEdges) {
+export function buildRoadNetwork(rng: Rng, scene: Scene, w: number, h: number, terrain: string, enabledEdges: EdgeFlags) {
   const { grid, cellW, cellH } = buildCostGrid(scene, w, h);
   const entries = [];
   for (const edge of ["N", "E", "S", "W"]) {
-    if (!enabledEdges[edge])
+    if (!enabledEdges[edge as keyof EdgeFlags])
       continue;
-    const usedT = [];
+    const usedT: number[] = [];
     const ep = pickEdgeInboundPoint(rng, edge, w, h, usedT, grid, cellW, cellH);
     if (ep === null)
       continue;
     entries.push({ pt: ep.pt, edge });
   }
-  const finalize = (roads2, bridge2 = null) => {
+  const finalize = (roads2: Road[], bridge2: Crossing = null) => {
     const out = finalizeWithPull(roads2, scene, terrain, w, h, bridge2);
     const ts = out.length ? out[0].town_site ?? null : null;
     return { roads: out, townSite: ts };
@@ -950,7 +954,7 @@ export function buildRoadNetwork(rng, scene, w, h, terrain, enabledEdges) {
   const primaryB = entries[pJ];
   const branches = entries.filter((_, k) => k !== pI && k !== pJ);
   const roads = [];
-  let bridge = null;
+  let bridge: Crossing | null = null;
   if (terrain === "river" && scene.water) {
     const sideA = waterSideOfPoint(primaryA.pt, scene, w, h);
     const sideB = waterSideOfPoint(primaryB.pt, scene, w, h);

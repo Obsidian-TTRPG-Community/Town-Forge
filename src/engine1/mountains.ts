@@ -1,4 +1,10 @@
-export function makeFieldNoise(seed) {
+import type { HeightField, Mountain, Point, Poly, SpinePoint } from "../types";
+
+
+
+
+
+export function makeFieldNoise(seed: number) {
   const perm = new Uint8Array(512);
   const p = new Uint8Array(256);
   for (let i = 0; i < 256; i++)
@@ -13,10 +19,10 @@ export function makeFieldNoise(seed) {
   }
   for (let i = 0; i < 512; i++)
     perm[i] = p[i & 255];
-  const fade = (t) => t * t * t * (t * (t * 6 - 15) + 10);
-  const lerp = (a, b, t) => a + t * (b - a);
-  const grad = (hh, x, y) => (hh & 1 ? x : -x) + (hh & 2 ? y : -y);
-  return (x, y) => {
+  const fade = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
+  const lerp = (a: number, b: number, t: number) => a + t * (b - a);
+  const grad = (hh: number, x: number, y: number) => (hh & 1 ? x : -x) + (hh & 2 ? y : -y);
+  return (x: number, y: number) => {
     const X = Math.floor(x) & 255, Y = Math.floor(y) & 255;
     const xf = x - Math.floor(x), yf = y - Math.floor(y);
     const u = fade(xf), v = fade(yf);
@@ -29,7 +35,7 @@ export function makeFieldNoise(seed) {
     ) + 1) * 0.5;
   };
 }
-export function densifySpine(ctrl, samples = 28) {
+export function densifySpine(ctrl: SpinePoint[], samples = 28) {
   if (ctrl.length < 2)
     return ctrl.slice();
   const out = [];
@@ -46,7 +52,7 @@ export function densifySpine(ctrl, samples = 28) {
   out.push({ ...ctrl[ctrl.length - 1] });
   return out;
 }
-export function smax(a, b, k) {
+export function smax(a: number, b: number, k: number) {
   if (a <= 0)
     return b;
   if (b <= 0)
@@ -54,7 +60,7 @@ export function smax(a, b, k) {
   const hh = Math.max(0, 1 - Math.abs(a - b) / k);
   return Math.max(a, b) + hh * hh * k * 0.25;
 }
-export function buildHeightField(mtn, cell = 4, pad = 44, avoidWater) {
+export function buildHeightField(mtn: Mountain, cell = 4, pad = 44, avoidWater: Poly) {
   const noise = makeFieldNoise(mtn.seed);
   let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
   for (const sp of mtn.spines)
@@ -91,7 +97,7 @@ export function buildHeightField(mtn, cell = 4, pad = 44, avoidWater) {
     }
     return segs;
   });
-  const sample = (x, y) => {
+  const sample = (x: number, y: number) => {
     let acc = 0;
     for (let si = 0; si < spineSegs.length; si++) {
       const segs = spineSegs[si];
@@ -192,7 +198,7 @@ export function buildHeightField(mtn, cell = 4, pad = 44, avoidWater) {
   }
   return { H, GW, GH, cell, minx, miny, maxH };
 }
-export function pointInPoly(x, y, poly) {
+export function pointInPoly(x: number, y: number, poly: Poly) {
   let ins = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     if (poly[i].y > y !== poly[j].y > y && x < (poly[j].x - poly[i].x) * (y - poly[i].y) / (poly[j].y - poly[i].y) + poly[i].x)
@@ -200,11 +206,11 @@ export function pointInPoly(x, y, poly) {
   }
   return ins;
 }
-export function contourSegments(field, L) {
+export function contourSegments(field: HeightField, L: number) {
   const { H, GW, GH, cell, minx, miny } = field;
-  const segs = [];
-  const val = (gx, gy) => H[gy * GW + gx];
-  const ip = (x1, y1, v1, x2, y2, v2) => {
+  const segs: [Point, Point][] = [];
+  const val = (gx: number, gy: number) => H[gy * GW + gx];
+  const ip = (x1: number, y1: number, v1: number, x2: number, y2: number, v2: number) => {
     const t = (L - v1) / (v2 - v1 || 1e-9);
     return { x: x1 + t * (x2 - x1), y: y1 + t * (y2 - y1) };
   };
@@ -227,7 +233,7 @@ export function contourSegments(field, L) {
       const right = () => ip(x1, y0, tr, x1, y1, br);
       const bottom = () => ip(x0, y1, bl, x1, y1, br);
       const left = () => ip(x0, y0, tl, x0, y1, bl);
-      const ps = (a, b) => segs.push([a, b]);
+      const ps = (a: Point, b: Point) => segs.push([a, b]);
       switch (idx) {
         case 1:
           ps(left(), bottom());
@@ -278,7 +284,7 @@ export function contourSegments(field, L) {
   }
   return segs;
 }
-export function hillshadeAt(field, x, y) {
+export function hillshadeAt(field: HeightField, x: number, y: number) {
   const { H, GW, GH, cell, minx, miny } = field;
   const gx = Math.round((x - minx) / cell), gy = Math.round((y - miny) / cell);
   if (gx < 1 || gy < 1 || gx >= GW - 1 || gy >= GH - 1)
@@ -289,14 +295,14 @@ export function hillshadeAt(field, x, y) {
   const nl = Math.hypot(nx, ny, nz) || 1;
   return Math.max(0, Math.min(1, 0.5 + (nx * -0.7 + ny * -0.7 + nz * 0.5) / nl * 0.8));
 }
-export function footprintPolygon(field, level = 0.04) {
+export function footprintPolygon(field: HeightField, level = 0.04) {
   const L = level * field.maxH;
   const segs = contourSegments(field, L);
   if (!segs.length)
     return [];
   const used = new Array(segs.length).fill(false);
-  const key = (p) => `${Math.round(p.x)},${Math.round(p.y)}`;
-  const startMap = /* @__PURE__ */ new Map();
+  const key = (p: Point) => `${Math.round(p.x)},${Math.round(p.y)}`;
+  const startMap = /* @__PURE__ */ new Map<string, number[]>();
   for (let i = 0; i < segs.length; i++) {
     for (const p of segs[i]) {
       const kk = key(p);
@@ -305,7 +311,7 @@ export function footprintPolygon(field, level = 0.04) {
       startMap.get(kk).push(i);
     }
   }
-  let bestLoop = [];
+  let bestLoop: Poly = [];
   for (let i = 0; i < segs.length; i++) {
     if (used[i])
       continue;

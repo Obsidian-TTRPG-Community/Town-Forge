@@ -3,9 +3,9 @@ import { offsetPolyline, pointInPolygon } from "./geometry";
 import { makeCoast, makeLake, makeMountainSpine, makeMountainSpineOverlay, makeRiver, placeForests } from "./landscape";
 import { Noise2D, hash32, makeRng } from "./rng";
 import { buildRoadNetwork, waterSideOfPoint } from "./roads";
-import type { Scene } from "../types";
+import type { EdgeFlags, GenerateOptions, House, Point, Poly, Rng, Road, Scene } from "../types";
 
-export function generateFull(terrain, seedStr, opts) {
+export function generateFull(terrain: string, seedStr: string, opts: GenerateOptions) {
   const rng = makeRng(hash32(seedStr + ":" + terrain));
   const noise = new Noise2D(rng);
   const fullMode = opts.mode === "full";
@@ -31,7 +31,7 @@ export function generateFull(terrain, seedStr, opts) {
     }
   }
   const mtnSide = opts.mountainSide;
-  let roads = [];
+  let roads: Road[] = [];
   let townSite = null;
   if (opts.showRoads !== false) {
     const enabled = opts.enabledEdges ?? defaultEdges(rng, scene, w, h, terrain);
@@ -64,7 +64,7 @@ export function generateFull(terrain, seedStr, opts) {
     scene.forests = placeForests(rng, noise, w, h, scene, forestCount);
   }
   scene.roads = roads;
-  let houses = [];
+  let houses: House[] = [];
   if (fullMode && roads.length) {
     houses = buildSettlement(rng, scene, w, h, size, terrain, opts.overrides, OUT);
     roads = scene.roads;
@@ -90,20 +90,20 @@ export function generateFull(terrain, seedStr, opts) {
   }
   return full;
 }
-export function translatePolyline(pts, dx, dy) {
+export function translatePolyline(pts: Poly, dx: number, dy: number) {
   return pts.map((p) => ({ x: p.x + dx, y: p.y + dy }));
 }
-export function recenterSceneOnCity(scene, w, h, out = 1e3) {
+export function recenterSceneOnCity(scene: Scene, w: number, h: number, out = 1e3) {
   const houses = scene.houses || [];
   if (!houses.length)
     return;
-  const cxs = [];
-  const cys = [];
+  const cxs: number[] = [];
+  const cys: number[] = [];
   for (const hh of houses) {
     let c = hh.centre;
     if (!c && hh.polygon) {
       const poly = hh.polygon;
-      c = { x: poly.reduce((s, p) => s + p.x, 0) / poly.length, y: poly.reduce((s, p) => s + p.y, 0) / poly.length };
+      c = { x: poly.reduce((s: number, p: Point) => s + p.x, 0) / poly.length, y: poly.reduce((s: number, p: Point) => s + p.y, 0) / poly.length };
     }
     if (c) {
       cxs.push(c.x);
@@ -114,8 +114,8 @@ export function recenterSceneOnCity(scene, w, h, out = 1e3) {
     return;
   const cityCx = cxs.reduce((s, v) => s + v, 0) / cxs.length;
   const cityCy = cys.reduce((s, v) => s + v, 0) / cys.length;
-  const pickShift = (vals, centre, desired, lo0, hi0) => {
-    const sorted = vals.slice().sort((a, b) => a - b);
+  const pickShift = (vals: number[], centre: number, desired: number, lo0: number, hi0: number) => {
+    const sorted = vals.slice().sort((a: number, b: number) => a - b);
     const nn = sorted.length;
     const bLo = sorted[Math.floor(nn * 0.02)] - 20;
     const bHi = sorted[Math.min(nn - 1, Math.ceil(nn * 0.98))] + 20;
@@ -140,15 +140,15 @@ export function recenterSceneOnCity(scene, w, h, out = 1e3) {
     scene.water = translatePolyline(scene.water, dx, dy);
   if (scene.centreline)
     scene.centreline = translatePolyline(scene.centreline, dx, dy);
-  const floodStrips = [];
+  const floodStrips: Poly[] = [];
   if (scene.terrain === "river" && scene.centreline && scene.centreline.length >= 4 && scene.riverWidth) {
     const cl = scene.centreline;
-    const inCrop = (p) => p.x >= 0 && p.x <= out && p.y >= 0 && p.y <= out;
+    const inCrop = (p: Point) => p.x >= 0 && p.x <= out && p.y >= 0 && p.y <= out;
     const headInside = inCrop(cl[0]);
     const tailInside = inCrop(cl[cl.length - 1]);
     if (headInside || tailInside) {
       const reach = out * 1.2;
-      const extendPt = (a, b) => {
+      const extendPt = (a: Point, b: Point) => {
         let hx = a.x - b.x;
         let hy = a.y - b.y;
         const hl = Math.hypot(hx, hy) || 1;
@@ -187,7 +187,7 @@ export function recenterSceneOnCity(scene, w, h, out = 1e3) {
       f.cy += dy;
     }
   }
-  let ts = null;
+  let ts: Point | null = null;
   if (scene.roads) {
     for (const road of scene.roads) {
       road.points = translatePolyline(road.points, dx, dy);
@@ -197,8 +197,8 @@ export function recenterSceneOnCity(scene, w, h, out = 1e3) {
       }
     }
     const waterPoly = scene.water;
-    const inWater = (pt) => !!waterPoly && pointInPolygon(pt, waterPoly);
-    const extendOne = (ptsIn, endIdx) => {
+    const inWater = (pt: Point) => !!waterPoly && pointInPolygon(pt, waterPoly);
+    const extendOne = (ptsIn: Poly, endIdx: number) => {
       let pts = ptsIn;
       const atStart = endIdx === 0;
       if (waterPoly) {
@@ -249,7 +249,7 @@ export function recenterSceneOnCity(scene, w, h, out = 1e3) {
       const newEnd = { x: ex, y: ey };
       return atStart ? [newEnd, ...pts] : [...pts, newEnd];
     };
-    const extendToEdge = (pts) => {
+    const extendToEdge = (pts: Poly) => {
       if (pts.length < 2)
         return pts;
       let out2 = extendOne(pts, 0);
@@ -263,7 +263,7 @@ export function recenterSceneOnCity(scene, w, h, out = 1e3) {
     }
     {
       const edgeM = 6;
-      const reachesEdge = (pts) => {
+      const reachesEdge = (pts: Poly) => {
         for (const p of pts) {
           if (p.x <= edgeM || p.x >= out - edgeM || p.y <= edgeM || p.y >= out - edgeM)
             return true;
@@ -418,7 +418,7 @@ export function recenterSceneOnCity(scene, w, h, out = 1e3) {
   else if (scene.townSite)
     scene.townSite = { x: scene.townSite.x + dx, y: scene.townSite.y + dy };
 }
-export function edgeMidpoint(edge, w, h) {
+export function edgeMidpoint(edge: string, w: number, h: number) {
   const inset = 0.12;
   switch (edge) {
     case "N":
@@ -431,17 +431,17 @@ export function edgeMidpoint(edge, w, h) {
       return { x: w * inset, y: h * 0.5 };
   }
 }
-export function defaultEdges(rng, scene, w, h, terrain) {
-  const dirs = ["N", "E", "S", "W"];
-  const e = {};
+export function defaultEdges(rng: Rng, scene: Scene, w: number, h: number, terrain: string): EdgeFlags {
+  const dirs: string[] = ["N", "E", "S", "W"];
+  const e = {} as Record<string, boolean>;
   for (const k of dirs)
     e[k] = rng() < 0.6;
   if (!Object.values(e).some(Boolean)) {
     e[dirs[Math.floor(rng() * 4)]] = true;
   }
   if (terrain === "river" && scene.centreline && scene.centreline.length >= 2) {
-    const bankOf = {};
-    const byBank = { A: [], B: [] };
+    const bankOf: Record<string, string> = {};
+    const byBank: Record<string, string[]> = { A: [], B: [] };
     for (const k of dirs) {
       const b = waterSideOfPoint(edgeMidpoint(k, w, h), scene, w, h);
       bankOf[k] = b;
@@ -458,5 +458,5 @@ export function defaultEdges(rng, scene, w, h, terrain) {
       }
     }
   }
-  return e;
+  return e as unknown as EdgeFlags;
 }

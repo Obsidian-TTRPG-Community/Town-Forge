@@ -1,5 +1,5 @@
 /*
- * Shared geometry and RNG types.
+ * Shared types: geometry, options, and everything a generated map is made of.
  *
  * src/ was reconstructed by decompiling an esbuild bundle, so it arrived with
  * every annotation erased — which is why the plugin review reports thousands of
@@ -10,14 +10,6 @@
  *
  * Types only — this file emits no JavaScript and cannot change the bundle.
  */
-
-/**
- * A value whose shape is real but not yet modelled — a polygon soup, a lot, a
- * building footprint. Named rather than written as a bare `any` so the typing
- * debt is greppable: every `Unmodelled` is a place the domain model still has
- * to be designed. Replacing them is the work described in CHANGELOG 1.2.3.
- */
-export type Unmodelled = any;
 
 export type { Extent } from "./engine2/extent";
 import type { Extent } from "./engine2/extent";
@@ -145,7 +137,7 @@ export interface MapConfig {
   octaves: number;
   mode: string;
   settlement: string;
-  landmarks: Record<string, unknown>;
+  landmarks: Overrides;
   name?: string;
   unit?: string;
   scale?: number;
@@ -157,33 +149,139 @@ export interface MapConfig {
   edges?: EdgeFlags;
 }
 
+/** A pair of numbers: a direction, a size, or a grid cell, depending on use. */
+export type Pair = [number, number];
+
+/** The per-map options a `town-forge` block or the panel passes to a generator. */
+export interface GenerateOptions {
+  mode?: string;
+  size?: string;
+  extent?: Extent;
+  roughness?: number;
+  octaves?: number;
+  riverWidth?: number;
+  lakeSize?: number;
+  rangeLen?: number;
+  peakCount?: number;
+  seaSide?: string;
+  mountainSide?: string;
+  showForest?: boolean;
+  showRoads?: boolean;
+  enabledEdges?: EdgeFlags;
+  overrides?: Overrides;
+}
+
+/** Landmark switches and densities. Undefined means "let the seed decide". */
+export interface Overrides {
+  walls?: boolean;
+  castle?: boolean;
+  cathedral?: boolean;
+  market?: boolean;
+  barracks?: boolean;
+  tower?: boolean;
+  farmDensity?: number;
+  forestDensity?: number;
+}
+export type LandmarkSwitch = "walls" | "castle" | "cathedral" | "market" | "barracks" | "tower";
+
+/** Terrain noise; see rng.ts. */
+export interface NoiseSource {
+  sample(x: number, y: number): number;
+  fbm(x: number, y: number, octaves: number, persistence: number): number;
+}
+
+/** A* costs, indexed [row][column]. Infinity is impassable. */
+export type CostGrid = number[][];
+
+/** A point on a mountain ridge: `w` is how wide the slopes spread, `h` the height. */
+export interface SpinePoint extends Point { w: number; h: number }
+export interface HeightField { H: Float32Array; GW: number; GH: number; cell: number; minx: number; miny: number; maxH: number }
+export interface Mountain {
+  spines: SpinePoint[][];
+  crag: number;
+  widthVar: number;
+  k: number;
+  seed: number;
+  /** Heights, worked out on first drawing. */
+  _field?: HeightField;
+}
+
+export interface Forest { cx: number; cy: number; polygon: Poly; big: boolean }
+
+export interface Road {
+  points: Poly;
+  /** "arterial", "sub_road" or "bridge" */
+  class: string;
+  /** "primary", "branch", "sub_road" or "bridge" */
+  role?: string;
+  /** Which bank of a river it is on. */
+  side?: string;
+  town_site?: Point;
+}
+/** A lane to something outside the town. */
+export interface Lane { points: Poly }
+
+/** City houses have an outline; village houses are a size and an angle. */
+export interface House { centre: Point; size: Pair; angle: number; polygon?: Poly }
+export interface Outbuilding { type: string; centre: Point; size: Pair; angle: number }
+export interface Farm { polygon: Poly; hatchAngle: number; house?: Point }
+
+export interface Boat { pos: Point; angle: number; len: number }
+export interface Dock { quay: Poly; jetties: Poly[]; boats: Boat[]; warehouses: Poly[]; lane: Poly; shorePt: Point; inward: Point }
+
+export interface Gate { pos: Point; angle: number; ringI: number }
+export interface WallRing { ring: Poly; gates: Gate[]; towers: Poly; open?: boolean }
+export interface CityWalls extends WallRing { rings?: WallRing[] }
+
+/** A round feature: a fountain, an apse, a drill square. */
+export interface Disc { pos: Point; r: number }
+interface LandmarkBase { centre: Point; /** Ground the landmark takes; houses on it are removed. */ clearPoly: Poly }
+export interface Castle extends LandmarkBase { type: "castle"; bailey: Poly; towers: Poly; keep: Poly; gate: Point; gateAngle: number; approach: Poly }
+export interface Cathedral extends LandmarkBase { type: "cathedral"; nave: Poly; transept: Poly; apse: Disc; angle: number; outline: Poly }
+export interface Market extends LandmarkBase { type: "market"; plaza: Poly; stalls: Poly[]; feature: Disc }
+export interface Barracks extends LandmarkBase { type: "barracks"; yard: Poly; halls: Poly[]; drill: Disc; angle: number }
+export interface Tower extends LandmarkBase { type: "tower"; radius: number; basePoly: Poly; lane: Poly }
+export type Landmark = Castle | Cathedral | Market | Barracks | Tower;
+/** Somewhere a new landmark must keep clear of: x, y, radius. */
+export type Avoid = [number, number, number];
+
 /**
- * A generated map. Built up in stages by `generateFull` — terrain and water
- * first, then roads, then what sits on the blocks — so every field beyond
- * `terrain` is optional and populated only for the modes that produce it.
- *
- * The member types are still `Unmodelled`: modelling polygons, lots and building
- * footprints properly is the next piece of work. Declaring the keys is already
- * enough for the compiler to catch a misspelt stage name.
+ * A generated map, built up in stages by `generateFull`: terrain and water first,
+ * then roads, then what sits on the blocks. Everything beyond `terrain` is
+ * optional and present only for the modes that produce it.
  */
 export interface Scene {
   terrain: string;
-  water: Unmodelled;
-  centreline: Unmodelled;
-  ridges: Unmodelled;
+  size?: string;
+  water: Poly | null;
+  centreline: Poly | null;
+  ridges: Poly[] | null;
   riverWidth?: number;
-  mountains?: Unmodelled;
-  mountainSide?: Unmodelled;
-  roads?: Unmodelled;
-  outlanes?: Unmodelled;
-  walls?: Unmodelled;
-  street_base?: Unmodelled;
-  houses?: Unmodelled;
-  outbuildings?: Unmodelled;
-  footprint?: Unmodelled;
-  parks?: Unmodelled;
-  forests?: Unmodelled;
-  farms?: Unmodelled;
-  dock?: Unmodelled;
-  landmarks?: Unmodelled;
+  mountains?: Mountain[];
+  mountainSide?: string;
+  townSite?: Point | null;
+  roads?: Road[];
+  outlanes?: Lane[];
+  walls?: CityWalls | null;
+  street_base?: Poly[];
+  houses?: House[];
+  outbuildings?: Outbuilding[];
+  footprint?: Poly;
+  parks?: Poly[];
+  forests?: Forest[];
+  farms?: Farm[];
+  dock?: Dock | null;
+  landmarks?: Landmark[];
 }
+
+/** One pin to be written to an exported map. */
+export interface Slot {
+  pinTypeId: string;
+  noteType: string;
+  icon: string;
+  layerName: string;
+  px: Point;
+  index: number;
+  seed: number;
+}
+export interface NamedSlot extends Slot { name: string; subtype?: string; noteTitle?: string }

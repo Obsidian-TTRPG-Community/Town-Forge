@@ -1,8 +1,9 @@
 import { pointInPolygon, pointInPolygonNonzero } from "./geometry";
 import { GRID_H, GRID_W, astar, bankEndpointForBridge, buildCostGrid, chaikinOpen, findOpenTownsite, pathToPolyline, waterSideOfPoint, worldToGrid } from "./roads";
+import type { Avoid, Barracks, Castle, Cathedral, CityWalls, CostGrid, Dock, Farm, Gate, House, Lane, Market, Outbuilding, Overrides, Pair, Point, Poly, Rng, Road, Scene, Tower, WallRing } from "../types";
 
 export const INF2 = Infinity;
-export const ZONE_RADIUS_BY_SIZE = {
+export const ZONE_RADIUS_BY_SIZE: Record<string, number> = {
   hamlet: 90,
   village: 110,
   small_town: 140,
@@ -13,7 +14,7 @@ export const ZONE_RADIUS_BY_SIZE = {
   large_city: 222,
   metropolis: 285
 };
-export const ARM_LENGTH_BY_SIZE = {
+export const ARM_LENGTH_BY_SIZE: Record<string, number | null> = {
   hamlet: null,
   village: null,
   small_town: null,
@@ -24,7 +25,7 @@ export const ARM_LENGTH_BY_SIZE = {
   large_city: 200,
   metropolis: 270
 };
-export const HOUSE_TARGET_BY_SIZE = {
+export const HOUSE_TARGET_BY_SIZE: Record<string, number> = {
   hamlet: 6,
   village: 14,
   small_town: 28,
@@ -35,7 +36,7 @@ export const HOUSE_TARGET_BY_SIZE = {
   large_city: 500,
   metropolis: 800
 };
-export const SUB_ROAD_COUNT_BY_SIZE = {
+export const SUB_ROAD_COUNT_BY_SIZE: Record<string, number> = {
   hamlet: 1,
   village: 2,
   small_town: 3,
@@ -46,7 +47,7 @@ export const SUB_ROAD_COUNT_BY_SIZE = {
   large_city: 17,
   metropolis: 24
 };
-export const MAP_SIZE_BY_SIZE = {
+export const MAP_SIZE_BY_SIZE: Record<string, number> = {
   hamlet: 720,
   village: 760,
   small_town: 820,
@@ -64,7 +65,7 @@ export const HOUSE_SHORT_MAX = 14;
 export const HOUSE_INTERVAL_MULT = 1.55;
 export const SETBACK_MIN = 12;
 export const SETBACK_MAX = 16;
-export function stampRoadAvoidance(grid, polyline, cellW, cellH, radius = 5, penalty = 22) {
+export function stampRoadAvoidance(grid: CostGrid, polyline: Poly, cellW: number, cellH: number, radius = 5, penalty = 22) {
   const stamped = /* @__PURE__ */ new Set();
   for (const p of polyline) {
     const ix0 = Math.max(0, Math.min(GRID_W - 1, Math.floor(p.x / cellW)));
@@ -88,10 +89,10 @@ export function stampRoadAvoidance(grid, polyline, cellW, cellH, radius = 5, pen
     }
   }
 }
-export function clearAnchorCells(grid, anchorPt, cellW, cellH, radius = 2) {
+export function clearAnchorCells(grid: CostGrid, anchorPt: Point, cellW: number, cellH: number, radius = 2) {
   const ix0 = Math.max(0, Math.min(GRID_W - 1, Math.floor(anchorPt.x / cellW)));
   const iy0 = Math.max(0, Math.min(GRID_H - 1, Math.floor(anchorPt.y / cellH)));
-  const cleared = [];
+  const cleared: [number, number, number][] = [];
   for (let dy = -radius; dy <= radius; dy++) {
     for (let dx = -radius; dx <= radius; dx++) {
       const nx = ix0 + dx;
@@ -106,11 +107,11 @@ export function clearAnchorCells(grid, anchorPt, cellW, cellH, radius = 2) {
   }
   return cleared;
 }
-export function restoreClearedCells(grid, cleared) {
+export function restoreClearedCells(grid: CostGrid, cleared: [number, number, number][]) {
   for (const [nx, ny, original] of cleared)
     grid[ny][nx] = original;
 }
-export function pointNearAnyPolyline(pt, polylines, threshold) {
+export function pointNearAnyPolyline(pt: Point, polylines: Poly[], threshold: number) {
   const t2 = threshold * threshold;
   for (const poly of polylines) {
     for (let i = 0; i < poly.length - 1; i++) {
@@ -137,7 +138,7 @@ export function pointNearAnyPolyline(pt, polylines, threshold) {
   }
   return false;
 }
-export function runsAlongside(polyline, existing, skipFrac = 0.15, thresholdDist = 14, maxOverlapFrac = 0.25) {
+export function runsAlongside(polyline: Poly, existing: Poly[], skipFrac = 0.15, thresholdDist = 14, maxOverlapFrac = 0.25) {
   if (!existing.length || polyline.length < 2)
     return false;
   const samples = [];
@@ -164,7 +165,7 @@ export function runsAlongside(polyline, existing, skipFrac = 0.15, thresholdDist
   }
   return closeCount / checked.length > maxOverlapFrac;
 }
-export function tryPlaceSubroad(rng, grid, scene, cellW, cellH, w, h, anchorPt, chosenAngles, existingPolylines, zoneRadius) {
+export function tryPlaceSubroad(rng: Rng, grid: CostGrid, scene: Scene, cellW: number, cellH: number, w: number, h: number, anchorPt: Point, chosenAngles: number[], existingPolylines: Poly[], zoneRadius: number) {
   const MAX_ANGLE_TRIES = 10;
   for (let attempt = 0; attempt < MAX_ANGLE_TRIES; attempt++) {
     let bestAng = null;
@@ -220,7 +221,7 @@ export function tryPlaceSubroad(rng, grid, scene, cellW, cellH, w, h, anchorPt, 
   }
   return null;
 }
-export function generateSubRoads(rng, scene, w, h, townSite, zoneRadius, count, terrain) {
+export function generateSubRoads(rng: Rng, scene: Scene, w: number, h: number, townSite: Point, zoneRadius: number, count: number, terrain: string) {
   if (count <= 0)
     return [];
   const { grid, cellW, cellH } = buildCostGrid(scene, w, h);
@@ -277,12 +278,12 @@ export function generateSubRoads(rng, scene, w, h, townSite, zoneRadius, count, 
   }
   return newRoads;
 }
-export function placeHouses(rng, scene, w, h, townSite, zoneRadius, targetCount, terrain) {
-  const houses = [];
-  const occupied = [];
+export function placeHouses(rng: Rng, scene: Scene, w: number, h: number, townSite: Point, zoneRadius: number, targetCount: number, terrain: string) {
+  const houses: House[] = [];
+  const occupied: [number, number, number][] = [];
   const avgLong = (HOUSE_LONG_MIN + HOUSE_LONG_MAX) / 2;
   const sampleInterval = avgLong * HOUSE_INTERVAL_MULT;
-  const densityAt = (pt) => {
+  const densityAt = (pt: Point) => {
     const d = Math.hypot(pt.x - townSite.x, pt.y - townSite.y);
     const t = d / zoneRadius;
     if (t < 0.4)
@@ -291,7 +292,7 @@ export function placeHouses(rng, scene, w, h, townSite, zoneRadius, targetCount,
       return 1 - (t - 0.4) / 0.6 * 0.8;
     return 0;
   };
-  const collides = (cx, cy, halfLong, halfShort) => {
+  const collides = (cx: number, cy: number, halfLong: number, halfShort: number) => {
     const r = Math.max(halfLong, halfShort) * 1.15;
     for (const [ox, oy, orad] of occupied) {
       if (Math.hypot(cx - ox, cy - oy) < (r + orad) * 1.05)
@@ -299,7 +300,7 @@ export function placeHouses(rng, scene, w, h, townSite, zoneRadius, targetCount,
     }
     return false;
   };
-  const inObstacle = (cx, cy, halfLong, halfShort) => {
+  const inObstacle = (cx: number, cy: number, halfLong: number, halfShort: number) => {
     const pt = { x: cx, y: cy };
     if (scene.water && pointInPolygon(pt, scene.water))
       return true;
@@ -322,7 +323,7 @@ export function placeHouses(rng, scene, w, h, townSite, zoneRadius, targetCount,
       return true;
     return false;
   };
-  const inZone = (pt) => Math.hypot(pt.x - townSite.x, pt.y - townSite.y) <= zoneRadius;
+  const inZone = (pt: Point) => Math.hypot(pt.x - townSite.x, pt.y - townSite.y) <= zoneRadius;
   const roads = scene.roads;
   outer:
     for (const road of roads) {
@@ -418,16 +419,16 @@ export function placeHouses(rng, scene, w, h, townSite, zoneRadius, targetCount,
   }
   return houses;
 }
-export function segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy) {
-  const ccw = (px, py, qx, qy, rx, ry) => (ry - py) * (qx - px) - (qy - py) * (rx - px);
+export function segmentsIntersect(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, dx: number, dy: number) {
+  const ccw = (px: number, py: number, qx: number, qy: number, rx: number, ry: number) => (ry - py) * (qx - px) - (qy - py) * (rx - px);
   const d1 = ccw(cx, cy, dx, dy, ax, ay);
   const d2 = ccw(cx, cy, dx, dy, bx, by);
   const d3 = ccw(ax, ay, bx, by, cx, cy);
   const d4 = ccw(ax, ay, bx, by, dx, dy);
   return d1 > 0 !== d2 > 0 && d3 > 0 !== d4 > 0;
 }
-export function builtAreaPolys(scene) {
-  const avoid = [];
+export function builtAreaPolys(scene: Scene) {
+  const avoid: Poly[] = [];
   const footprint = scene.footprint;
   if (footprint && footprint.length >= 3)
     avoid.push(footprint);
@@ -436,11 +437,11 @@ export function builtAreaPolys(scene) {
     avoid.push(walls.ring);
   return avoid;
 }
-export function placeRibbonHouses(rng, scene, townSite, zoneRadius, size, w, h, houses) {
+export function placeRibbonHouses(rng: Rng, scene: Scene, townSite: Point, zoneRadius: number, size: string, w: number, h: number, houses: House[]) {
   const roads = scene.roads;
   const footprint = scene.footprint;
   const water = scene.water;
-  const blocked = (pt) => {
+  const blocked = (pt: Point) => {
     if (water && pointInPolygon(pt, water))
       return true;
     if (scene.ridges) {
@@ -453,7 +454,7 @@ export function placeRibbonHouses(rng, scene, townSite, zoneRadius, size, w, h, 
       return true;
     return false;
   };
-  const newHouses = [];
+  const newHouses: House[] = [];
   const reach = zoneRadius * 1.8;
   for (const road of roads) {
     if (road.class === "bridge")
@@ -508,7 +509,7 @@ export function placeRibbonHouses(rng, scene, townSite, zoneRadius, size, w, h, 
     houses.push(nh);
   return newHouses;
 }
-export function rngShuffle(rng, lst) {
+export function rngShuffle<T>(rng: Rng, lst: T[]) {
   for (let i = lst.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
     const tmp = lst[i];
@@ -516,7 +517,7 @@ export function rngShuffle(rng, lst) {
     lst[j] = tmp;
   }
 }
-export const OUTBUILDING_COUNTS = {
+export const OUTBUILDING_COUNTS: Record<string, { mill: number; inn: number; stable: number; generic?: number }> = {
   // Small settlements get a handful of outlying functional buildings for
   // character — a mill, an inn, a stable — with no generic sprawl (that's a
   // city phenomenon).  Numbers grow with size.
@@ -530,31 +531,33 @@ export const OUTBUILDING_COUNTS = {
   large_city: { mill: 2, inn: 3, stable: 3, generic: 9 },
   metropolis: { mill: 2, inn: 4, stable: 4, generic: 16 }
 };
-export function placeOutbuildings(rng, scene, townSite, zoneRadius, size, w, h) {
+export function placeOutbuildings(rng: Rng, scene: Scene, townSite: Point, zoneRadius: number, size: string, w: number, h: number) {
   const water = scene.water;
   const forests = scene.forests ?? [];
   const ridges = scene.ridges ?? [];
   const footprint = scene.footprint;
   const roads = scene.roads ?? [];
-  const wallRings = [];
+  const wallRings: Poly[] = [];
   {
     const walls = scene.walls;
     if (walls) {
       if (walls.rings && walls.rings.length)
         for (const r of walls.rings) {
-          if (r && r.length >= 3)
-            wallRings.push(r);
+          // `r` is a ring OBJECT, so it has no length and is never added: outbuildings
+          // do not in fact keep clear of city walls. Frozen as it is; for engine 3.
+          if (r && (r as unknown as Poly).length >= 3)
+            wallRings.push(r as unknown as Poly);
         }
       else if (walls.ring && walls.ring.length >= 3)
         wallRings.push(walls.ring);
     }
   }
   const counts = OUTBUILDING_COUNTS[size] ?? { mill: 0, inn: 0, stable: 0 };
-  const placed = [];
-  const outlanes = [];
+  const placed: Outbuilding[] = [];
+  const outlanes: Lane[] = [];
   const beachDist = Math.min(w, h) * 0.02;
   const waterMargin = beachDist + 4;
-  const distToPoly = (pt, poly) => {
+  const distToPoly = (pt: Point, poly: Poly) => {
     let best = Infinity;
     for (let i = 0; i < poly.length; i++) {
       const a = poly[i];
@@ -570,12 +573,12 @@ export function placeOutbuildings(rng, scene, townSite, zoneRadius, size, w, h) 
     }
     return best;
   };
-  const distToFootprint = (pt) => {
+  const distToFootprint = (pt: Point) => {
     if (!footprint || footprint.length < 2)
       return Infinity;
     return distToPoly(pt, footprint);
   };
-  const openGround = (pt, clear = 14, checkBuildings = true, footprintClear = 0) => {
+  const openGround = (pt: Point, clear = 14, checkBuildings = true, footprintClear = 0) => {
     if (water && pointInPolygon(pt, water))
       return false;
     for (const r of ridges) {
@@ -605,7 +608,7 @@ export function placeOutbuildings(rng, scene, townSite, zoneRadius, size, w, h) 
     }
     return true;
   };
-  const acceptCandidates = (cand, count, type, bsize) => {
+  const acceptCandidates = (cand: [Point, number][], count: number, type: string, bsize: Pair) => {
     let n = 0;
     const sep = bsize[0] * 0.5;
     for (const [pos, ang] of cand) {
@@ -619,7 +622,7 @@ export function placeOutbuildings(rng, scene, townSite, zoneRadius, size, w, h) 
   };
   if (water && counts.mill > 0) {
     const n = water.length;
-    const cand = [];
+    const cand: [Point, number][] = [];
     for (let i = 0; i < n; i += 2) {
       const wx = water[i].x;
       const wy = water[i].y;
@@ -643,7 +646,7 @@ export function placeOutbuildings(rng, scene, townSite, zoneRadius, size, w, h) 
     acceptCandidates(cand, counts.mill, "mill", [20, 14]);
   }
   if (counts.inn > 0) {
-    const cand = [];
+    const cand: [Point, number][] = [];
     for (const road of roads) {
       if (road.class === "bridge")
         continue;
@@ -675,7 +678,7 @@ export function placeOutbuildings(rng, scene, townSite, zoneRadius, size, w, h) 
     acceptCandidates(cand, counts.inn, "inn", [22, 15]);
   }
   if (counts.stable > 0) {
-    const cand = [];
+    const cand: [Point, number][] = [];
     for (const road of roads) {
       if (road.class === "bridge")
         continue;
@@ -707,7 +710,7 @@ export function placeOutbuildings(rng, scene, townSite, zoneRadius, size, w, h) 
     acceptCandidates(cand, counts.stable, "stable", [24, 16]);
   }
   {
-    const laneClear = (q) => {
+    const laneClear = (q: Point) => {
       if (water && pointInPolygon(q, water))
         return false;
       for (const r of ridges)
@@ -715,7 +718,7 @@ export function placeOutbuildings(rng, scene, townSite, zoneRadius, size, w, h) 
           return false;
       return true;
     };
-    const segClear = (a, b) => {
+    const segClear = (a: Point, b: Point) => {
       const steps = Math.max(2, Math.floor(Math.hypot(b.x - a.x, b.y - a.y) / 10));
       for (let s = 1; s <= steps; s++) {
         const t = s / steps;
@@ -724,12 +727,12 @@ export function placeOutbuildings(rng, scene, townSite, zoneRadius, size, w, h) 
       }
       return true;
     };
-    const candidatePoints = [];
+    const candidatePoints: Poly = [];
     for (const road of roads)
       for (const q of road.points)
         candidatePoints.push(q);
-    const nearestLandConnectable = (pt) => {
-      let best = null;
+    const nearestLandConnectable = (pt: Point): [Point | null, number] => {
+      let best: Point | null = null;
       let bestd = Infinity;
       for (const q of candidatePoints) {
         const d = Math.hypot(q.x - pt.x, q.y - pt.y);
@@ -754,7 +757,7 @@ export function placeOutbuildings(rng, scene, townSite, zoneRadius, size, w, h) 
     };
     const NEAR_ROAD = 16;
     const MAX_LANE = Math.min(zoneRadius * 0.9, 150);
-    const dropped = /* @__PURE__ */ new Set();
+    const dropped = /* @__PURE__ */ new Set<Outbuilding>();
     for (const ob of placed) {
       const [anchor, ad] = nearestLandConnectable(ob.centre);
       if (anchor === null) {
@@ -774,7 +777,7 @@ export function placeOutbuildings(rng, scene, townSite, zoneRadius, size, w, h) 
       dy /= dl;
       const stop = Math.max(0, dl - ob.size[0] * 0.5);
       const end = { x: anchor.x + dx * stop, y: anchor.y + dy * stop };
-      const buildCurved = (amp) => {
+      const buildCurved = (amp: number) => {
         const len = Math.hypot(end.x - anchor.x, end.y - anchor.y);
         const segCount = Math.max(4, Math.round(len / 28));
         const px = -dy;
@@ -814,7 +817,7 @@ export function placeOutbuildings(rng, scene, townSite, zoneRadius, size, w, h) 
   if (counts.generic > 0) {
     const inner = zoneRadius * 1.4;
     const outer = zoneRadius * 3.2;
-    const falloff = (d) => {
+    const falloff = (d: number) => {
       if (d <= inner)
         return 1;
       if (d >= outer)
@@ -822,7 +825,7 @@ export function placeOutbuildings(rng, scene, townSite, zoneRadius, size, w, h) 
       return 1 - (d - inner) / (outer - inner);
     };
     const genPts = [];
-    const seeds = [];
+    const seeds: [Point, Point, number][] = [];
     for (const road of roads) {
       if (road.class === "bridge")
         continue;
@@ -910,8 +913,8 @@ export function placeOutbuildings(rng, scene, townSite, zoneRadius, size, w, h) 
       }
       clusters.push(group);
     }
-    const nearestArterialPoint = (pt) => {
-      let best = null;
+    const nearestArterialPoint = (pt: Point): [Point | null, number] => {
+      let best: Point | null = null;
       let bestd = Infinity;
       for (const road of roads) {
         if (road.class === "bridge")
@@ -945,7 +948,7 @@ export function placeOutbuildings(rng, scene, townSite, zoneRadius, size, w, h) 
       if (ad < 16)
         continue;
       const lane = [{ x: anchor.x, y: anchor.y }, { x: gx, y: gy }];
-      let far = null;
+      let far: Point | null = null;
       let fard = 0;
       for (const i of group) {
         const d = Math.hypot(genPts[i].x - anchor.x, genPts[i].y - anchor.y);
@@ -972,7 +975,7 @@ export function placeOutbuildings(rng, scene, townSite, zoneRadius, size, w, h) 
   scene.outbuildings = placed;
   return placed;
 }
-export function ensureRiverBridge(rng, scene, w, h) {
+export function ensureRiverBridge(rng: Rng, scene: Scene, w: number, h: number) {
   const roads = scene.roads || [];
   if (roads.some((r) => r.class === "bridge"))
     return;
@@ -990,9 +993,9 @@ export function ensureRiverBridge(rng, scene, w, h) {
   const minor = Math.min(a.length, b.length);
   if (minor < 15 || minor / houses.length < 0.12)
     return;
-  const cen = (arr) => ({
-    x: arr.reduce((s, p) => s + p.centre.x, 0) / arr.length,
-    y: arr.reduce((s, p) => s + p.centre.y, 0) / arr.length
+  const cen = (arr: House[]) => ({
+    x: arr.reduce((s: number, p: House) => s + p.centre.x, 0) / arr.length,
+    y: arr.reduce((s: number, p: House) => s + p.centre.y, 0) / arr.length
   });
   const ca = cen(a), cb = cen(b);
   const mid = { x: (ca.x + cb.x) / 2, y: (ca.y + cb.y) / 2 };
@@ -1013,7 +1016,7 @@ export function ensureRiverBridge(rng, scene, w, h) {
   const bankA = bankEndpointForBridge(best, scene, w, h, "A");
   const bankB = bankEndpointForBridge(best, scene, w, h, "B");
   roads.push({ points: [bankA, best, bankB], class: "bridge", role: "bridge" });
-  const stub = (bank, target) => {
+  const stub = (bank: Point, target: Point) => {
     const dx = target.x - bank.x, dy = target.y - bank.y;
     const d = Math.hypot(dx, dy) || 1;
     const len = Math.min(d, 60);
@@ -1023,21 +1026,21 @@ export function ensureRiverBridge(rng, scene, w, h) {
   roads.push({ points: stub(bankB, cb), class: "arterial", role: "branch", side: "B" });
   scene.roads = roads;
 }
-export function buildDock(rng, scene, townSite, zoneRadius, size, w, h, terrain) {
+export function buildDock(rng: Rng, scene: Scene, townSite: Point, zoneRadius: number, size: string, w: number, h: number, terrain: string): Dock | null {
   const water = scene.water;
   if (!water || water.length < 4)
     return null;
   const footprint = scene.footprint;
-  const ref = footprint && footprint.length >= 3 ? { x: footprint.reduce((s, p) => s + p.x, 0) / footprint.length, y: footprint.reduce((s, p) => s + p.y, 0) / footprint.length } : townSite;
+  const ref = footprint && footprint.length >= 3 ? { x: footprint.reduce((s: number, p: Point) => s + p.x, 0) / footprint.length, y: footprint.reduce((s: number, p: Point) => s + p.y, 0) / footprint.length } : townSite;
   const roads = scene.roads ?? [];
-  const bridgePts = [];
+  const bridgePts: Poly = [];
   for (const road of roads) {
     if (road.class === "bridge")
       for (const p of road.points)
         bridgePts.push(p);
   }
   const bridgeClear = 40;
-  const nearBridge = (p) => {
+  const nearBridge = (p: Point) => {
     for (const bp of bridgePts) {
       if (Math.hypot(bp.x - p.x, bp.y - p.y) < bridgeClear)
         return true;
@@ -1120,7 +1123,7 @@ export function buildDock(rng, scene, townSite, zoneRadius, size, w, h, terrain)
       }
     }
     let nx = -segTy, ny = segTx;
-    const reachesWater = (dx, dy) => {
+    const reachesWater = (dx: number, dy: number) => {
       for (let s = 1; s <= 14; s++) {
         if (pointInPolygonNonzero({ x: shorePt.x + dx * s * 3, y: shorePt.y + dy * s * 3 }, water))
           return true;
@@ -1172,7 +1175,7 @@ export function buildDock(rng, scene, townSite, zoneRadius, size, w, h, terrain)
   if (gapDist > beachDist + 30) {
     return null;
   }
-  const scaleBySize = { small_city: 0.8, city: 1, large_city: 1.25, metropolis: 1.5 };
+  const scaleBySize: Record<string, number> = { small_city: 0.8, city: 1, large_city: 1.25, metropolis: 1.5 };
   const sc = scaleBySize[size] ?? 0.8;
   const quayHalfLen = 34 * sc;
   const quayDepth = 12 * sc;
@@ -1249,7 +1252,7 @@ export function buildDock(rng, scene, townSite, zoneRadius, size, w, h, terrain)
     }
   }
   const houses = scene.houses ?? [];
-  const overlapsHouse = (cx2, cy2, clr) => {
+  const overlapsHouse = (cx2: number, cy2: number, clr: number) => {
     for (const h2 of houses) {
       if (Math.hypot(h2.centre.x - cx2, h2.centre.y - cy2) < clr)
         return true;
@@ -1320,7 +1323,7 @@ export function buildDock(rng, scene, townSite, zoneRadius, size, w, h, terrain)
       for (const blk of sb)
         for (const p of blk)
           candidates.push(p);
-    let best = null;
+    let best: Point | null = null;
     let bestD = Infinity;
     const laneStart = { x: landRoot.x - ox * 4, y: landRoot.y - oy * 4 };
     for (const cp of candidates) {
@@ -1362,7 +1365,7 @@ export function buildDock(rng, scene, townSite, zoneRadius, size, w, h, terrain)
   }
   return { quay, jetties, boats, warehouses, lane, shorePt, inward };
 }
-export const FARM_CAP = {
+export const FARM_CAP: Record<string, number> = {
   hamlet: 14,
   village: 28,
   small_town: 45,
@@ -1373,7 +1376,7 @@ export const FARM_CAP = {
   large_city: 210,
   metropolis: 280
 };
-export function placeFarms(rng, scene, townSite, zoneRadius, size, w, h, houses, farmMul = 1) {
+export function placeFarms(rng: Rng, scene: Scene, townSite: Point, zoneRadius: number, size: string, w: number, h: number, houses: House[], farmMul = 1) {
   const water = scene.water;
   const forests = scene.forests ?? [];
   const ridges = scene.ridges ?? [];
@@ -1387,7 +1390,7 @@ export function placeFarms(rng, scene, townSite, zoneRadius, size, w, h, houses,
   const minReach = zoneRadius * 2.8 + Math.min(w, h) * 0.22;
   const farmReach = Math.max(cornerReach, minReach);
   const n = 64;
-  let region = [];
+  let region: Poly = [];
   for (let i = 0; i < n; i++) {
     const a = 2 * Math.PI * i / n;
     const rr = farmReach * (0.95 + 0.1 * Math.sin(a * 2 + rng() * 6));
@@ -1395,7 +1398,7 @@ export function placeFarms(rng, scene, townSite, zoneRadius, size, w, h, houses,
   }
   const targetFieldArea = Math.max(1800, zoneRadius * zoneRadius * 0.1);
   const parcels = subdivideFootprint(region, targetFieldArea, rng, townSite, zoneRadius);
-  const roadSegs = [];
+  const roadSegs: [number, number, number, number, number][] = [];
   for (const road of scene.roads ?? []) {
     let clr;
     if (road.class === "bridge")
@@ -1415,7 +1418,7 @@ export function placeFarms(rng, scene, townSite, zoneRadius, size, w, h, houses,
       roadSegs.push([pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y, 6]);
     }
   }
-  const segPointDist = (px, py, ax, ay, bx, by) => {
+  const segPointDist = (px: number, py: number, ax: number, ay: number, bx: number, by: number) => {
     const dx = bx - ax;
     const dy = by - ay;
     const seg2 = dx * dx + dy * dy;
@@ -1424,7 +1427,7 @@ export function placeFarms(rng, scene, townSite, zoneRadius, size, w, h, houses,
     const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / seg2));
     return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
   };
-  const roadCrosses = (poly) => {
+  const roadCrosses = (poly: Poly) => {
     let minx = Infinity, maxx = -Infinity, miny = Infinity, maxy = -Infinity;
     for (const q of poly) {
       if (q.x < minx)
@@ -1456,7 +1459,7 @@ export function placeFarms(rng, scene, townSite, zoneRadius, size, w, h, houses,
   };
   const beachDist = Math.min(w, h) * 0.02;
   const waterMargin = beachDist + 5;
-  const distToPolyEdge = (pt, poly) => {
+  const distToPolyEdge = (pt: Point, poly: Poly) => {
     let best = Infinity;
     const nn = poly.length;
     for (let i = 0; i < nn; i++) {
@@ -1466,7 +1469,7 @@ export function placeFarms(rng, scene, townSite, zoneRadius, size, w, h, houses,
     }
     return best;
   };
-  const parcelOnOpenGround = (poly) => {
+  const parcelOnOpenGround = (poly: Poly) => {
     let cx = 0, cy = 0;
     for (const q of poly) {
       cx += q.x;
@@ -1533,7 +1536,7 @@ export function placeFarms(rng, scene, townSite, zoneRadius, size, w, h, houses,
         best = Math.atan2(b.y - a.y, b.x - a.x);
       }
     }
-    const farm = { polygon: sp, hatchAngle: best };
+    const farm: Farm = { polygon: sp, hatchAngle: best };
     if (rng() < 0.28) {
       const vi = Math.floor(rng() * sp.length);
       const vx = sp[vi].x;
@@ -1545,7 +1548,7 @@ export function placeFarms(rng, scene, townSite, zoneRadius, size, w, h, houses,
   scene.farms = farms;
   return farms;
 }
-export function buildSettlement(rng, scene, w, h, size, terrain, overrides, cropSize) {
+export function buildSettlement(rng: Rng, scene: Scene, w: number, h: number, size: string, terrain: string, overrides: Overrides, cropSize: number) {
   const roads = scene.roads;
   if (!roads || !roads.length)
     return [];
@@ -1624,7 +1627,7 @@ export function buildSettlement(rng, scene, w, h, size, terrain, overrides, crop
   }
   const footprint = scene.footprint;
   if (isCity && footprint && footprint.length >= 3) {
-    const wallChance = { small_city: 0.5, city: 0.65, large_city: 0.8, metropolis: 0.9 };
+    const wallChance: Record<string, number> = { small_city: 0.5, city: 0.65, large_city: 0.8, metropolis: 0.9 };
     const roll = rng() < (wallChance[size] ?? 0.7);
     const want = overrides?.walls ?? roll;
     if (want) {
@@ -1648,7 +1651,7 @@ export function buildSettlement(rng, scene, w, h, size, terrain, overrides, crop
   placeFarms(rng, scene, townSite, zoneRadius, size, w, h, curHouses, overrides?.farmDensity ?? 1);
   return scene.houses ?? houses;
 }
-export function signedArea(polygon) {
+export function signedArea(polygon: Poly) {
   const n = polygon.length;
   if (n < 3)
     return 0;
@@ -1660,10 +1663,10 @@ export function signedArea(polygon) {
   }
   return s / 2;
 }
-export function polygonCentroid(polygon) {
+export function polygonCentroid(polygon: Poly) {
   const n = polygon.length;
   if (n < 3) {
-    return { x: polygon.reduce((s, p) => s + p.x, 0) / n, y: polygon.reduce((s, p) => s + p.y, 0) / n };
+    return { x: polygon.reduce((s: number, p: Point) => s + p.x, 0) / n, y: polygon.reduce((s: number, p: Point) => s + p.y, 0) / n };
   }
   let sx = 0;
   let sy = 0;
@@ -1678,11 +1681,11 @@ export function polygonCentroid(polygon) {
   }
   a *= 0.5;
   if (Math.abs(a) < 1e-9) {
-    return { x: polygon.reduce((s, p) => s + p.x, 0) / n, y: polygon.reduce((s, p) => s + p.y, 0) / n };
+    return { x: polygon.reduce((s: number, p: Point) => s + p.x, 0) / n, y: polygon.reduce((s: number, p: Point) => s + p.y, 0) / n };
   }
   return { x: sx / (6 * a), y: sy / (6 * a) };
 }
-export function shrinkPolygon(polygon, inset) {
+export function shrinkPolygon(polygon: Poly, inset: number) {
   const n = polygon.length;
   if (n < 3)
     return null;
@@ -1722,7 +1725,7 @@ export function shrinkPolygon(polygon, inset) {
     return null;
   return out;
 }
-export function chaikinClosed(pts, iters = 2) {
+export function chaikinClosed(pts: Poly, iters = 2) {
   let poly = pts.slice();
   for (let k = 0; k < iters; k++) {
     const out = [];
@@ -1737,10 +1740,10 @@ export function chaikinClosed(pts, iters = 2) {
   }
   return poly;
 }
-export function fillBlockSolid(block, targetArea, rng) {
-  const longestEdgeDir = (poly) => {
+export function fillBlockSolid(block: Poly, targetArea: number, rng: Rng) {
+  const longestEdgeDir = (poly: Poly): [Pair, number] => {
     let bestLen = 0;
-    let bestDir = [1, 0];
+    let bestDir: Pair = [1, 0];
     for (let i = 0; i < poly.length; i++) {
       const a = poly[i];
       const b = poly[(i + 1) % poly.length];
@@ -1754,11 +1757,11 @@ export function fillBlockSolid(block, targetArea, rng) {
     }
     return [bestDir, bestLen];
   };
-  const splitAlong = (poly, direction, offsetPt) => {
+  const splitAlong = (poly: Poly, direction: Pair, offsetPt: Point) => {
     const [dx, dy] = direction;
     const nx = -dy;
     const ny = dx;
-    const side = (p) => (p.x - offsetPt.x) * nx + (p.y - offsetPt.y) * ny;
+    const side = (p: Point) => (p.x - offsetPt.x) * nx + (p.y - offsetPt.y) * ny;
     const left = [];
     const right = [];
     const n = poly.length;
@@ -1780,7 +1783,7 @@ export function fillBlockSolid(block, targetArea, rng) {
     }
     return [left, right];
   };
-  const recurse = (poly, depth) => {
+  const recurse = (poly: Poly, depth: number): Poly[] => {
     const area = Math.abs(signedArea(poly));
     if (area <= targetArea || depth > 10 || poly.length < 3)
       return [poly];
@@ -1792,7 +1795,7 @@ export function fillBlockSolid(block, targetArea, rng) {
     const projPerp = poly.map((v) => v.x * px + v.y * py);
     const spanEdge = Math.max(...projEdge) - Math.min(...projEdge);
     const spanPerp = Math.max(...projPerp) - Math.min(...projPerp);
-    let cutLineDir;
+    let cutLineDir: Pair;
     let axisX;
     let axisY;
     let span;
@@ -1836,10 +1839,10 @@ export function fillBlockSolid(block, targetArea, rng) {
   }
   return out;
 }
-export function subdivideFootprint(footprint, targetBlockArea, rng, townSite, coreRadius) {
-  const longestEdgeDir = (poly) => {
+export function subdivideFootprint(footprint: Poly, targetBlockArea: number, rng: Rng, townSite: Point, coreRadius: number) {
+  const longestEdgeDir = (poly: Poly) => {
     let bestLen = 0;
-    let best = [1, 0];
+    let best: Pair = [1, 0];
     for (let i = 0; i < poly.length; i++) {
       const a = poly[i];
       const b = poly[(i + 1) % poly.length];
@@ -1853,11 +1856,11 @@ export function subdivideFootprint(footprint, targetBlockArea, rng, townSite, co
     }
     return best;
   };
-  const split = (poly, direction, offsetPt) => {
+  const split = (poly: Poly, direction: Pair, offsetPt: Point) => {
     const [dx, dy] = direction;
     const nx = -dy;
     const ny = dx;
-    const side = (p) => (p.x - offsetPt.x) * nx + (p.y - offsetPt.y) * ny;
+    const side = (p: Point) => (p.x - offsetPt.x) * nx + (p.y - offsetPt.y) * ny;
     const left = [];
     const right = [];
     const n = poly.length;
@@ -1879,14 +1882,14 @@ export function subdivideFootprint(footprint, targetBlockArea, rng, townSite, co
     }
     return [left, right];
   };
-  const localTarget = (poly) => {
-    const cx = poly.reduce((s, p) => s + p.x, 0) / poly.length;
-    const cy = poly.reduce((s, p) => s + p.y, 0) / poly.length;
+  const localTarget = (poly: Poly) => {
+    const cx = poly.reduce((s: number, p: Point) => s + p.x, 0) / poly.length;
+    const cy = poly.reduce((s: number, p: Point) => s + p.y, 0) / poly.length;
     const d = Math.hypot(cx - townSite.x, cy - townSite.y) / Math.max(coreRadius, 1);
     const scale = 0.6 + Math.min(1, d) * 0.8;
     return targetBlockArea * scale;
   };
-  const recurse = (poly, depth) => {
+  const recurse = (poly: Poly, depth: number): Poly[] => {
     const area = Math.abs(signedArea(poly));
     if (depth > 11 || poly.length < 3)
       return [poly];
@@ -1900,8 +1903,8 @@ export function subdivideFootprint(footprint, targetBlockArea, rng, townSite, co
     const projP = poly.map((v) => v.x * px + v.y * py);
     const spanE = Math.max(...projE) - Math.min(...projE);
     const spanP = Math.max(...projP) - Math.min(...projP);
-    let cutDir;
-    let axis;
+    let cutDir: Pair;
+    let axis: Pair;
     let span;
     let projs;
     if (spanE >= spanP) {
@@ -1939,7 +1942,7 @@ export function subdivideFootprint(footprint, targetBlockArea, rng, townSite, co
   };
   return recurse(footprint, 0);
 }
-export function buildBanksideFootprints(scene, townSite, coreRadius, w, h, sandMargin, rng) {
+export function buildBanksideFootprints(scene: Scene, townSite: Point, coreRadius: number, w: number, h: number, sandMargin: number, rng: Rng) {
   const water = scene.water;
   if (!water)
     return null;
@@ -1959,8 +1962,8 @@ export function buildBanksideFootprints(scene, townSite, coreRadius, w, h, sandM
     return null;
   const targetFrontage = coreRadius * 2.2;
   const half = targetFrontage / 2;
-  const walk = (direction) => {
-    const idxs = [];
+  const walk = (direction: number) => {
+    const idxs: number[] = [];
     let acc = 0;
     let k = nearestI;
     let steps = 0;
@@ -1986,7 +1989,7 @@ export function buildBanksideFootprints(scene, townSite, coreRadius, w, h, sandM
   if (bank.length < 4)
     return null;
   const m = bank.length;
-  const stations = [];
+  const stations: [Point, Pair][] = [];
   for (let k = 0; k < m; k++) {
     const a = bank[Math.max(0, k - 2)];
     const b = bank[Math.min(m - 1, k + 2)];
@@ -2061,7 +2064,7 @@ export function buildBanksideFootprints(scene, townSite, coreRadius, w, h, sandM
   const result = solid.filter((_, i) => areas[i] >= biggest * 0.5);
   if (!result.length)
     return null;
-  const selfIntersects = (poly2) => {
+  const selfIntersects = (poly2: Poly) => {
     const m2 = poly2.length;
     if (m2 < 4)
       return false;
@@ -2085,7 +2088,7 @@ export function buildBanksideFootprints(scene, townSite, coreRadius, w, h, sandM
   }
   return result;
 }
-export function buildCityFootprint(rng, scene, townSite, coreRadius, armLength, w, h) {
+export function buildCityFootprint(rng: Rng, scene: Scene, townSite: Point, coreRadius: number, armLength: number, w: number, h: number) {
   const water = scene.water;
   const beachDist = Math.min(w, h) * 0.02;
   const sandMargin = beachDist + 4;
@@ -2159,7 +2162,7 @@ export function buildCityFootprint(rng, scene, townSite, coreRadius, armLength, 
     const ndist = Math.hypot(water[ni].x - townSite.x, water[ni].y - townSite.y);
     doBankcut = ndist <= coreRadius * 1.15;
     if (doBankcut) {
-      const distToWaterEdge = (pt) => {
+      const distToWaterEdge = (pt: Point) => {
         let best = Infinity;
         const m = water.length;
         for (let i = 0; i < m; i++) {
@@ -2185,7 +2188,7 @@ export function buildCityFootprint(rng, scene, townSite, coreRadius, armLength, 
         return best;
       };
       const clearance = sandMargin + 3;
-      const bad = (pt) => pointInPolygon(pt, water) || distToWaterEdge(pt) < clearance;
+      const bad = (pt: Point) => pointInPolygon(pt, water) || distToWaterEdge(pt) < clearance;
       const adjusted = raw.map((p) => {
         if (!bad(p))
           return p;
@@ -2216,19 +2219,19 @@ export function buildCityFootprint(rng, scene, townSite, coreRadius, armLength, 
   }
   return out.length ? out : [raw];
 }
-export const TARGET_BLOCK_AREA_BY_SIZE = {
+export const TARGET_BLOCK_AREA_BY_SIZE: Record<string, number> = {
   small_city: 2200,
   city: 2e3,
   large_city: 1800,
   metropolis: 1600
 };
-export const PARK_COUNT_BY_SIZE = {
+export const PARK_COUNT_BY_SIZE: Record<string, number> = {
   small_city: 0,
   city: 1,
   large_city: 2,
   metropolis: 3
 };
-export function placeHousesCity(rng, scene, w, h, townSite, coreRadius, armLength, targetCount, terrain, size) {
+export function placeHousesCity(rng: Rng, scene: Scene, w: number, h: number, townSite: Point, coreRadius: number, armLength: number, targetCount: number, terrain: string, size: string) {
   const pieces = buildCityFootprint(rng, scene, townSite, coreRadius, armLength, w, h);
   if (!pieces.length)
     return [];
@@ -2248,7 +2251,7 @@ export function placeHousesCity(rng, scene, w, h, townSite, coreRadius, armLengt
     if (piece.length >= 3)
       rawBlocks.push(...subdivideFootprint(piece, targetBlockArea, rng, townSite, coreRadius));
   }
-  const blockBlocked = (cx, cy) => {
+  const blockBlocked = (cx: number, cy: number) => {
     if (scene.water && pointInPolygon({ x: cx, y: cy }, scene.water))
       return true;
     if (scene.ridges) {
@@ -2272,8 +2275,8 @@ export function placeHousesCity(rng, scene, w, h, townSite, coreRadius, armLengt
     }
     if (perim * perim / area > 40)
       continue;
-    const cx = block.reduce((s, p) => s + p.x, 0) / block.length;
-    const cy = block.reduce((s, p) => s + p.y, 0) / block.length;
+    const cx = block.reduce((s: number, p: Point) => s + p.x, 0) / block.length;
+    const cy = block.reduce((s: number, p: Point) => s + p.y, 0) / block.length;
     if (blockBlocked(cx, cy))
       continue;
     const dCentre = Math.hypot(cx - townSite.x, cy - townSite.y);
@@ -2314,7 +2317,7 @@ export function placeHousesCity(rng, scene, w, h, townSite, coreRadius, armLengt
       chosenCentres.push([b.cx, b.cy]);
     }
   }
-  const houses = [];
+  const houses: House[] = [];
   const parks = [];
   const builtBlocks = [];
   for (let idx = 0; idx < buildable.length; idx++) {
@@ -2337,7 +2340,7 @@ export function placeHousesCity(rng, scene, w, h, townSite, coreRadius, armLengt
     if (blockInner === null || blockInner.length < 3)
       continue;
     const lots = fillBlockSolid(blockInner, targetLotArea, rng);
-    const blockHouses = [];
+    const blockHouses: House[] = [];
     for (const poly of lots) {
       const polyCentre = polygonCentroid(poly);
       if (scene.water && pointInPolygon(polyCentre, scene.water))
@@ -2399,12 +2402,12 @@ export function placeHousesCity(rng, scene, w, h, townSite, coreRadius, armLengt
   scene.street_base = builtBlocks;
   return houses;
 }
-export function connectedBlocks(blocks, roads) {
+export function connectedBlocks(blocks: Poly[], roads: Road[]) {
   const n = blocks.length;
-  const seeds = /* @__PURE__ */ new Set();
+  const seeds = /* @__PURE__ */ new Set<number>();
   const ROAD_NEAR = 14;
   const ADJ = 10;
-  const bbox = blocks.map((b) => {
+  const bbox = blocks.map((b: Poly) => {
     let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
     for (const p of b) {
       if (p.x < minx)
@@ -2434,7 +2437,7 @@ export function connectedBlocks(blocks, roads) {
       }
     }
   }
-  const adj = Array.from({ length: n }, () => []);
+  const adj = Array.from({ length: n }, (): number[] => []);
   for (let i = 0; i < n; i++) {
     for (let j = i + 1; j < n; j++) {
       const a = bbox[i];
@@ -2447,7 +2450,7 @@ export function connectedBlocks(blocks, roads) {
       }
     }
   }
-  const reached = /* @__PURE__ */ new Set();
+  const reached = /* @__PURE__ */ new Set<number>();
   const stack = [...seeds];
   for (const s of stack)
     reached.add(s);
@@ -2460,9 +2463,9 @@ export function connectedBlocks(blocks, roads) {
       }
     }
   }
-  return seeds.size ? reached : /* @__PURE__ */ new Set();
+  return seeds.size ? reached : /* @__PURE__ */ new Set<number>();
 }
-export function minDistToPoly(pt, poly) {
+export function minDistToPoly(pt: Point, poly: Poly) {
   let best = Infinity;
   const n = poly.length;
   for (let i = 0; i < n; i++) {
@@ -2483,12 +2486,12 @@ export function minDistToPoly(pt, poly) {
   }
   return best;
 }
-export function rayToPolyEdge(origin, angle, poly) {
+export function rayToPolyEdge(origin: Point, angle: number, poly: Poly) {
   const ox = origin.x;
   const oy = origin.y;
   const dx = Math.cos(angle);
   const dy = Math.sin(angle);
-  let best = null;
+  let best: number | null = null;
   const n = poly.length;
   for (let i = 0; i < n; i++) {
     const a = poly[i];
@@ -2507,7 +2510,7 @@ export function rayToPolyEdge(origin, angle, poly) {
   }
   return best;
 }
-export function removeHousesIn(scene, clearPoly) {
+export function removeHousesIn(scene: Scene, clearPoly: Poly) {
   const houses = scene.houses;
   if (!houses || !houses.length || !clearPoly || clearPoly.length < 3)
     return;
@@ -2516,7 +2519,7 @@ export function removeHousesIn(scene, clearPoly) {
     let c = hh.centre;
     if (!c && hh.polygon) {
       const poly = hh.polygon;
-      c = { x: poly.reduce((s, p) => s + p.x, 0) / poly.length, y: poly.reduce((s, p) => s + p.y, 0) / poly.length };
+      c = { x: poly.reduce((s: number, p: Point) => s + p.x, 0) / poly.length, y: poly.reduce((s: number, p: Point) => s + p.y, 0) / poly.length };
     }
     if (c && pointInPolygon(c, clearPoly))
       continue;
@@ -2524,16 +2527,16 @@ export function removeHousesIn(scene, clearPoly) {
   }
   scene.houses = kept;
 }
-export function buildCastle(rng, scene, townSite, coreRadius, w, h, forced = false) {
+export function buildCastle(rng: Rng, scene: Scene, townSite: Point, coreRadius: number, w: number, h: number, forced = false): Castle | null {
   const footprint = scene.footprint;
   const waterPoly = scene.water;
   if (!footprint || footprint.length < 3)
     return null;
   const cr = coreRadius;
   let baileyR = Math.max(26, cr * 0.3);
-  const fcx = footprint.reduce((s, p) => s + p.x, 0) / footprint.length;
-  const fcy = footprint.reduce((s, p) => s + p.y, 0) / footprint.length;
-  const insideFootprint = (pt, shrink) => {
+  const fcx = footprint.reduce((s: number, p: Point) => s + p.x, 0) / footprint.length;
+  const fcy = footprint.reduce((s: number, p: Point) => s + p.y, 0) / footprint.length;
+  const insideFootprint = (pt: Point, shrink: number) => {
     if (!pointInPolygon(pt, footprint))
       return false;
     if (minDistToPoly(pt, footprint) < shrink)
@@ -2563,7 +2566,7 @@ export function buildCastle(rng, scene, townSite, coreRadius, w, h, forced = fal
     return true;
   };
   const placeCentral = rng() < 0.5;
-  let best = null;
+  let best: Point | null = null;
   if (placeCentral) {
     for (let i = 0; i < 30; i++) {
       const jx = fcx + (rng() - 0.5) * coreRadius * 0.4;
@@ -2613,7 +2616,7 @@ export function buildCastle(rng, scene, townSite, coreRadius, w, h, forced = fal
     if (insideFootprint({ x: fcx, y: fcy }, baileyR + 6)) {
       best = { x: fcx, y: fcy };
     } else if (forced) {
-      const tryFind = (clearShrink) => {
+      const tryFind = (clearShrink: number) => {
         for (let i = 0; i < 200; i++) {
           const ang = rng() * 2 * Math.PI;
           const edgeD = rayToPolyEdge({ x: fcx, y: fcy }, ang, footprint);
@@ -2740,13 +2743,13 @@ export function buildCastle(rng, scene, townSite, coreRadius, w, h, forced = fal
   }
   return { type: "castle", bailey, towers, keep, gate, gateAngle: gateAng, approach, clearPoly, centre: { x: ccx, y: ccy } };
 }
-export function findInteriorSite(rng, scene, townSite, coreRadius, clearR, avoid, tLo = 0.12, tHi = 0.62, forced = false) {
+export function findInteriorSite(rng: Rng, scene: Scene, townSite: Point, coreRadius: number, clearR: number, avoid: Avoid[], tLo = 0.12, tHi = 0.62, forced = false) {
   const footprint = scene.footprint;
   if (!footprint || footprint.length < 3)
     return null;
-  const fcx = footprint.reduce((s, p) => s + p.x, 0) / footprint.length;
-  const fcy = footprint.reduce((s, p) => s + p.y, 0) / footprint.length;
-  const inWater = (pt) => {
+  const fcx = footprint.reduce((s: number, p: Point) => s + p.x, 0) / footprint.length;
+  const fcy = footprint.reduce((s: number, p: Point) => s + p.y, 0) / footprint.length;
+  const inWater = (pt: Point) => {
     if (!scene.water)
       return false;
     if (pointInPolygonNonzero(pt, scene.water))
@@ -2758,7 +2761,7 @@ export function findInteriorSite(rng, scene, townSite, coreRadius, clearR, avoid
     }
     return false;
   };
-  const ok = (pt, relax) => {
+  const ok = (pt: Point, relax: number) => {
     if (!pointInPolygon(pt, footprint))
       return false;
     if (minDistToPoly(pt, footprint) < clearR * (1 - relax * 0.85))
@@ -2806,7 +2809,7 @@ export function findInteriorSite(rng, scene, townSite, coreRadius, clearR, avoid
         return { x: px, y: py };
     }
   }
-  const hardOk = (pt) => {
+  const hardOk = (pt: Point) => {
     if (!pointInPolygon(pt, footprint))
       return false;
     if (inWater(pt))
@@ -2837,7 +2840,7 @@ export function findInteriorSite(rng, scene, townSite, coreRadius, clearR, avoid
   }
   return null;
 }
-export function buildCathedral(rng, scene, townSite, coreRadius, w, h, avoid, forced = false) {
+export function buildCathedral(rng: Rng, scene: Scene, townSite: Point, coreRadius: number, w: number, h: number, avoid: Avoid[], forced = false): Cathedral | null {
   const cr = coreRadius;
   const naveLen = Math.max(24, cr * 0.28);
   const naveW = Math.max(7, cr * 0.08);
@@ -2868,7 +2871,7 @@ export function buildCathedral(rng, scene, townSite, coreRadius, w, h, avoid, fo
   }
   const ca = Math.cos(angle);
   const sa = Math.sin(angle);
-  const rot = (dx, dy) => ({ x: ccx + dx * ca - dy * sa, y: ccy + dx * sa + dy * ca });
+  const rot = (dx: number, dy: number) => ({ x: ccx + dx * ca - dy * sa, y: ccy + dx * sa + dy * ca });
   const hl = naveLen / 2;
   const hw = naveW / 2;
   const htl = tranLen / 2;
@@ -2887,7 +2890,7 @@ export function buildCathedral(rng, scene, townSite, coreRadius, w, h, avoid, fo
   }
   return { type: "cathedral", nave, transept, apse, angle, outline, clearPoly, centre: { x: ccx, y: ccy } };
 }
-export function buildMarket(rng, scene, townSite, coreRadius, w, h, avoid, forced = false) {
+export function buildMarket(rng: Rng, scene: Scene, townSite: Point, coreRadius: number, w: number, h: number, avoid: Avoid[], forced = false): Market | null {
   const cr = coreRadius;
   const plazaR = Math.max(9, cr * 0.1);
   const clearR = plazaR * 1.2;
@@ -2944,7 +2947,7 @@ export function buildMarket(rng, scene, townSite, coreRadius, w, h, avoid, force
   }
   return { type: "market", plaza, stalls, feature, clearPoly, centre: { x: ccx, y: ccy } };
 }
-export function buildBarracks(rng, scene, townSite, coreRadius, w, h, avoid, forced = false) {
+export function buildBarracks(rng: Rng, scene: Scene, townSite: Point, coreRadius: number, w: number, h: number, avoid: Avoid[], forced = false): Barracks | null {
   const cr = coreRadius;
   const yardLen = Math.max(16, cr * 0.18);
   const yardW = Math.max(11, cr * 0.132);
@@ -2973,7 +2976,7 @@ export function buildBarracks(rng, scene, townSite, coreRadius, w, h, avoid, for
   }
   const ca = Math.cos(angle);
   const sa = Math.sin(angle);
-  const rot = (dx, dy) => ({ x: ccx + dx * ca - dy * sa, y: ccy + dx * sa + dy * ca });
+  const rot = (dx: number, dy: number) => ({ x: ccx + dx * ca - dy * sa, y: ccy + dx * sa + dy * ca });
   const hl = yardLen / 2;
   const hw = yardW / 2;
   const yard = [rot(-hl, -hw), rot(hl, -hw), rot(hl, hw), rot(-hl, hw)];
@@ -2998,7 +3001,7 @@ export function buildBarracks(rng, scene, townSite, coreRadius, w, h, avoid, for
   }
   return { type: "barracks", yard, halls, drill, angle, clearPoly, centre: { x: ccx, y: ccy } };
 }
-export function buildTower(rng, scene, townSite, coreRadius, w, h, forced, cropSize) {
+export function buildTower(rng: Rng, scene: Scene, townSite: Point, coreRadius: number, w: number, h: number, forced: boolean, cropSize: number): Tower | null {
   const footprint = scene.footprint;
   if (!footprint || footprint.length < 3)
     return null;
@@ -3013,7 +3016,7 @@ export function buildTower(rng, scene, townSite, coreRadius, w, h, forced, cropS
       for (const hh of hs) {
         let c = hh.centre;
         if (!c && hh.polygon)
-          c = { x: hh.polygon.reduce((s, p) => s + p.x, 0) / hh.polygon.length, y: hh.polygon.reduce((s, p) => s + p.y, 0) / hh.polygon.length };
+          c = { x: hh.polygon.reduce((s: number, p: Point) => s + p.x, 0) / hh.polygon.length, y: hh.polygon.reduce((s: number, p: Point) => s + p.y, 0) / hh.polygon.length };
         if (c) {
           sx += c.x;
           sy += c.y;
@@ -3026,7 +3029,7 @@ export function buildTower(rng, scene, townSite, coreRadius, w, h, forced, cropS
       }
     }
   }
-  const cropOK = (p) => {
+  const cropOK = (p: Point) => {
     if (!cropSize)
       return true;
     const fx = cropSize / 2 + (p.x - cityCx);
@@ -3035,7 +3038,7 @@ export function buildTower(rng, scene, townSite, coreRadius, w, h, forced, cropS
     return fx >= m && fx <= cropSize - m && fy >= m && fy <= cropSize - m;
   };
   const roads = scene.roads || [];
-  const isValid = (p) => {
+  const isValid = (p: Point) => {
     if (p.x < frameLo || p.x > frameHiX || p.y < frameLo || p.y > frameHiY)
       return false;
     if (!cropOK(p))
@@ -3072,7 +3075,7 @@ export function buildTower(rng, scene, townSite, coreRadius, w, h, forced, cropS
     }
     return true;
   };
-  const edgeDist = (p) => {
+  const edgeDist = (p: Point) => {
     let best2 = Infinity;
     if (scene.forests)
       for (const f of scene.forests)
@@ -3091,14 +3094,14 @@ export function buildTower(rng, scene, townSite, coreRadius, w, h, forced, cropS
           }
     return best2;
   };
-  const candidateRoadPts = [];
+  const candidateRoadPts: Poly = [];
   for (const road of roads) {
     if (road.class === "bridge")
       continue;
     for (const rp of road.points)
       candidateRoadPts.push(rp);
   }
-  const buildLane = (from) => {
+  const buildLane = (from: Point) => {
     const sorted = candidateRoadPts.map((rp) => ({ rp, d: Math.hypot(rp.x - from.x, rp.y - from.y) })).sort((a, b) => a.d - b.d).slice(0, 12);
     for (const { rp, d } of sorted) {
       if (d > coreRadius * 3.2)
@@ -3123,7 +3126,7 @@ export function buildTower(rng, scene, townSite, coreRadius, w, h, forced, cropS
     }
     return null;
   };
-  let best = null;
+  let best: Point | null = null;
   let bestLane = null;
   let bestScore = -Infinity;
   const ringMin = coreRadius * 0.9, ringMax = coreRadius * 2.2;
@@ -3169,13 +3172,13 @@ export function buildTower(rng, scene, townSite, coreRadius, w, h, forced, cropS
   }
   return { type: "tower", centre: best, radius, basePoly, lane: bestLane, clearPoly };
 }
-export function placeLandmarks(rng, scene, townSite, coreRadius, size, terrain, w, h, overrides, cropSize) {
+export function placeLandmarks(rng: Rng, scene: Scene, townSite: Point, coreRadius: number, size: string, terrain: string, w: number, h: number, overrides: Overrides, cropSize: number) {
   const footprint = scene.footprint;
   if (!footprint || footprint.length < 3)
     return;
   const landmarks = scene.landmarks || [];
-  const avoid = [];
-  const castleChance = { small_city: 0.4, city: 0.6, large_city: 0.8, metropolis: 1 };
+  const avoid: Avoid[] = [];
+  const castleChance: Record<string, number> = { small_city: 0.4, city: 0.6, large_city: 0.8, metropolis: 1 };
   const castleRoll = rng() < (castleChance[size] ?? 0.5);
   if (overrides?.castle ?? castleRoll) {
     const castle = buildCastle(rng, scene, townSite, coreRadius, w, h, overrides?.castle === true);
@@ -3185,7 +3188,7 @@ export function placeLandmarks(rng, scene, townSite, coreRadius, size, terrain, 
       avoid.push([castle.centre.x, castle.centre.y, coreRadius * 0.35]);
     }
   }
-  const cathChance = { small_city: 0.3, city: 0.55, large_city: 0.75, metropolis: 0.9 };
+  const cathChance: Record<string, number> = { small_city: 0.3, city: 0.55, large_city: 0.75, metropolis: 0.9 };
   const cathRoll = rng() < (cathChance[size] ?? 0.4);
   if (overrides?.cathedral ?? cathRoll) {
     const cath = buildCathedral(rng, scene, townSite, coreRadius, w, h, avoid, overrides?.cathedral === true);
@@ -3195,7 +3198,7 @@ export function placeLandmarks(rng, scene, townSite, coreRadius, size, terrain, 
       avoid.push([cath.centre.x, cath.centre.y, coreRadius * 0.25]);
     }
   }
-  const barracksChance = { small_city: 0.3, city: 0.45, large_city: 0.6, metropolis: 0.75 };
+  const barracksChance: Record<string, number> = { small_city: 0.3, city: 0.45, large_city: 0.6, metropolis: 0.75 };
   const barracksRoll = rng() < (barracksChance[size] ?? 0.4);
   if (overrides?.barracks ?? barracksRoll) {
     const barracks = buildBarracks(rng, scene, townSite, coreRadius, w, h, avoid, overrides?.barracks === true);
@@ -3205,8 +3208,8 @@ export function placeLandmarks(rng, scene, townSite, coreRadius, size, terrain, 
       avoid.push([barracks.centre.x, barracks.centre.y, coreRadius * 0.28]);
     }
   }
-  const marketSlots = { small_city: 1, city: 1, large_city: 2, metropolis: 3 };
-  const marketChance = { small_city: 0.6, city: 0.75, large_city: 0.7, metropolis: 0.7 };
+  const marketSlots: Record<string, number> = { small_city: 1, city: 1, large_city: 2, metropolis: 3 };
+  const marketChance: Record<string, number> = { small_city: 0.6, city: 0.75, large_city: 0.7, metropolis: 0.7 };
   const slots = marketSlots[size] ?? 1;
   const mChance = marketChance[size] ?? 0.6;
   for (let i = 0; i < slots; i++) {
@@ -3231,7 +3234,7 @@ export function placeLandmarks(rng, scene, townSite, coreRadius, size, terrain, 
   }
   scene.landmarks = landmarks;
 }
-export function resampleClosed(poly, step = 14) {
+export function resampleClosed(poly: Poly, step = 14) {
   if (poly.length < 3)
     return poly;
   const out = [];
@@ -3252,7 +3255,7 @@ export function resampleClosed(poly, step = 14) {
   }
   return out;
 }
-export function buildCityWalls(rng, scene, townSite, coreRadius, size, w, h) {
+export function buildCityWalls(rng: Rng, scene: Scene, townSite: Point, coreRadius: number, size: string, w: number, h: number): CityWalls | null {
   const footprint = scene.footprint;
   if (!footprint || footprint.length < 3)
     return null;
@@ -3276,8 +3279,8 @@ export function buildCityWalls(rng, scene, townSite, coreRadius, size, w, h) {
   const gw = Math.max(8, Math.floor((maxx - minx) / cell) + 2);
   const gh = Math.max(8, Math.floor((maxy - miny) / cell) + 2);
   const grid = new Uint8Array(gw * gh);
-  const at = (x, y) => y * gw + x;
-  const toGrid = (p) => [Math.floor((p.x - minx) / cell), Math.floor((p.y - miny) / cell)];
+  const at = (x: number, y: number) => y * gw + x;
+  const toGrid = (p: Point) => [Math.floor((p.x - minx) / cell), Math.floor((p.y - miny) / cell)];
   for (const blk of blocks) {
     const gpts = blk.map(toGrid);
     const ys = gpts.map((g) => g[1]);
@@ -3324,7 +3327,7 @@ export function buildCityWalls(rng, scene, townSite, coreRadius, size, w, h) {
     }
   }
   const occGrid = g2;
-  const isOcc = (x, y) => x >= 0 && x < gw && y >= 0 && y < gh && occGrid[at(x, y)] > 0;
+  const isOcc = (x: number, y: number) => x >= 0 && x < gw && y >= 0 && y < gh && occGrid[at(x, y)] > 0;
   const compId = new Int32Array(gw * gh).fill(-1);
   const components = [];
   for (let y0 = 0; y0 < gh; y0++) {
@@ -3360,7 +3363,7 @@ export function buildCityWalls(rng, scene, townSite, coreRadius, size, w, h) {
   const dirs = [[-1, 0], [-1, 1], [0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1]];
   const roads = scene.roads;
   const waterPoly = scene.water;
-  const traceComponent = (compIndex) => {
+  const traceComponent = (compIndex: number) => {
     let bsx = -1;
     let bsy = -1;
     for (let y = 0; y < gh && bsy < 0; y++) {
@@ -3374,7 +3377,7 @@ export function buildCityWalls(rng, scene, townSite, coreRadius, size, w, h) {
     }
     if (bsx < 0)
       return null;
-    const occHere = (x, y) => x >= 0 && x < gw && y >= 0 && y < gh && compId[at(x, y)] === compIndex;
+    const occHere = (x: number, y: number) => x >= 0 && x < gw && y >= 0 && y < gh && compId[at(x, y)] === compIndex;
     const contour = [];
     let cur = [bsx, bsy];
     let prev = [bsx - 1, bsy];
@@ -3392,7 +3395,7 @@ export function buildCityWalls(rng, scene, townSite, coreRadius, size, w, h) {
           break;
         }
       }
-      let foundNext = null;
+      let foundNext: Pair | null = null;
       for (let off = 1; off <= 8; off++) {
         const d = dirs[(startIdx + off) % 8];
         const nx = cur[0] + d[1];
@@ -3414,7 +3417,7 @@ export function buildCityWalls(rng, scene, townSite, coreRadius, size, w, h) {
       return null;
     return contour;
   };
-  const segIntersect = (p1, p2, p3, p4) => {
+  const segIntersect = (p1: Point, p2: Point, p3: Point, p4: Point) => {
     const den = (p1.x - p2.x) * (p3.y - p4.y) - (p1.y - p2.y) * (p3.x - p4.x);
     if (Math.abs(den) < 1e-9)
       return null;
@@ -3425,8 +3428,8 @@ export function buildCityWalls(rng, scene, townSite, coreRadius, size, w, h) {
     return null;
   };
   const sandMarginForWalls = Math.min(w, h) * 0.02 + 4;
-  const finishRing = (contour, riverTrim) => {
-    const downsampled = contour.filter((_, i) => i % 2 === 0);
+  const finishRing = (contour: Poly, riverTrim: boolean): WallRing | null => {
+    const downsampled = contour.filter((_: Point, i: number) => i % 2 === 0);
     let ring = chaikinClosed(downsampled, 2);
     ring = resampleClosed(ring, 14);
     if (ring.length < 8)
@@ -3475,7 +3478,7 @@ export function buildCityWalls(rng, scene, townSite, coreRadius, size, w, h) {
       }
     }
     const n = ring.length;
-    const nearestRing = (pt) => {
+    const nearestRing = (pt: Point) => {
       let best = -1;
       let bestD = Infinity;
       for (let j = 0; j < n; j++) {
@@ -3488,7 +3491,7 @@ export function buildCityWalls(rng, scene, townSite, coreRadius, size, w, h) {
       }
       return best;
     };
-    const gates = [];
+    const gates: Gate[] = [];
     const gateReach = Math.max(28, coreRadius * 0.18);
     const segCount = open ? n - 1 : n;
     for (const road of roads) {
@@ -3497,7 +3500,7 @@ export function buildCityWalls(rng, scene, townSite, coreRadius, size, w, h) {
       const pts = road.points;
       if (pts.length < 2)
         continue;
-      const crossings = [];
+      const crossings: Gate[] = [];
       for (let i = 0; i < pts.length - 1; i++) {
         const a = pts[i];
         const b = pts[i + 1];
@@ -3512,7 +3515,7 @@ export function buildCityWalls(rng, scene, townSite, coreRadius, size, w, h) {
         }
       }
       if (!crossings.length) {
-        let best = null;
+        let best: Pair | null = null;
         for (const p of pts) {
           const j = nearestRing(p);
           const c = ring[j];
@@ -3540,8 +3543,8 @@ export function buildCityWalls(rng, scene, townSite, coreRadius, size, w, h) {
           gates.push(found);
       }
     }
-    const nearGate = (pt, tol) => gates.some((g) => Math.hypot(pt.x - g.pos.x, pt.y - g.pos.y) < tol);
-    const towers = [];
+    const nearGate = (pt: Point, tol: number) => gates.some((g) => Math.hypot(pt.x - g.pos.x, pt.y - g.pos.y) < tol);
+    const towers: Poly = [];
     const towerMinSep = Math.max(40, coreRadius * 0.28);
     const gateClear = coreRadius * 0.14;
     for (let i = 0; i < n; i++) {

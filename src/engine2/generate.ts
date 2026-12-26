@@ -1,4 +1,3 @@
-// @ts-nocheck -- wraps engine 1's reconstructed, untyped builders
 /*
  * Engine 2. Same seed, same river, same roads, same streets as engine 1, with a
  * clean shoreline and settings that only change what they say they change.
@@ -10,13 +9,13 @@ import { makeCoast, makeLake, makeMountainSpine, makeMountainSpineOverlay, makeR
 import { hash32, Noise2D } from "../engine1/rng";
 import { buildRoadNetwork } from "../engine1/roads";
 import { MAP_SIZE_BY_SIZE } from "../engine1/buildings";
-import type { Scene } from "../types";
 import { planFor } from "./extent";
 import { makeSeekableRng } from "./rng";
 import { bridgeRoads, buildSettlement } from "./settlement";
 import { area, corners, dryCity, dryHouses, dryWalls, Shore } from "./shore";
+import type { Forest, GenerateOptions, House, Point, Poly, Scene } from "../types";
 
-export function generateFull(terrain, seedStr, opts) {
+export function generateFull(terrain: string, seedStr: string, opts: GenerateOptions): Scene {
   const seed = `${seedStr}:${terrain}`, rng = makeSeekableRng(hash32(seed)), noise = new Noise2D(rng);
   const fullMode = opts.mode === "full", size = opts.size ?? "town";
   const OUT = fullMode ? MAP_SIZE_BY_SIZE[size] ?? 1e3 : 1e3, w = fullMode ? OUT + 500 : OUT, h = w;
@@ -44,12 +43,12 @@ export function generateFull(terrain, seedStr, opts) {
   const count = fullMode ? Math.floor((base * w * h) / (OUT * OUT)) : base;
   if (opts.showForest !== false) scene.forests = placeForests(rng, noise, w, h, scene, count);
 
-  let frame = [];
+  let frame: House[] = [];
   if (fullMode && scene.roads.length) ({ frame } = buildSettlement(rng, scene, w, h, size, terrain, opts.overrides, OUT, planFor(size, opts.extent, seed)));
   const density = opts.overrides?.forestDensity ?? 1;
   if (scene.forests && density !== 1) scene.forests = thinOrGrow(scene, density, seed, w, h, count);
 
-  const full = { ...scene, townSite, size, houses: scene.houses ?? [], walls: scene.walls ?? null, landmarks: scene.landmarks ?? [], farms: scene.farms ?? [], outbuildings: scene.outbuildings ?? [], outlanes: scene.outlanes ?? [], dock: scene.dock ?? null };
+  const full: Scene = { ...scene, townSite, size, houses: scene.houses ?? [], walls: scene.walls ?? null, landmarks: scene.landmarks ?? [], farms: scene.farms ?? [], outbuildings: scene.outbuildings ?? [], outlanes: scene.outlanes ?? [], dock: scene.dock ?? null };
   if (fullMode) {
     // Framing moves houses in place, so hand it separate copies of the ones it only measures.
     frameScene(full, w, h, OUT, frame.map((q) => ({ centre: { ...q.centre } })));
@@ -66,11 +65,11 @@ export function generateFull(terrain, seedStr, opts) {
 }
 
 /** Fewer woods: drop some, moving none. More: keep them all and plant new ones where nothing stands. */
-function thinOrGrow(scene, density, seed, w, h, count) {
+function thinOrGrow(scene: Scene, density: number, seed: string, w: number, h: number, count: number) {
   const now = scene.forests, want = Math.round(now.length * density);
   if (want <= now.length) return now.slice(0, want);
   const built = [...(scene.houses ?? []), ...(scene.outbuildings ?? [])].flatMap(corners).concat((scene.farms ?? []).flatMap((f) => f.polygon), (scene.landmarks ?? []).flatMap((l) => l.clearPoly), (scene.outlanes ?? []).flatMap((l) => l.points));
-  const out = now.slice(), reach = (f) => Math.sqrt(area(f.polygon) / Math.PI);
+  const out = now.slice(), reach = (f: Forest) => Math.sqrt(area(f.polygon) / Math.PI);
   for (let pass = 0; pass < 4 && out.length < want; pass++) {
     const rng = makeSeekableRng(hash32(`${seed}:more-woods:${pass}`));
     for (const f of placeForests(rng, new Noise2D(rng), w, h, scene, count + pass * 4)) {
@@ -86,17 +85,17 @@ function thinOrGrow(scene, density, seed, w, h, count) {
 }
 
 /** Engine 1's framing, except that it frames on `frame` rather than on whichever houses are left. */
-function frameScene(scene, w, h, out, frame) {
+function frameScene(scene: Scene, w: number, h: number, out: number, frame: Pick<House, "centre" | "polygon">[]) {
   const houses = frame;
   if (!houses.length)
     return;
-  const cxs = [];
-  const cys = [];
+  const cxs: number[] = [];
+  const cys: number[] = [];
   for (const hh of houses) {
     let c = hh.centre;
     if (!c && hh.polygon) {
       const poly = hh.polygon;
-      c = { x: poly.reduce((s, p) => s + p.x, 0) / poly.length, y: poly.reduce((s, p) => s + p.y, 0) / poly.length };
+      c = { x: poly.reduce((s: number, p: Point) => s + p.x, 0) / poly.length, y: poly.reduce((s: number, p: Point) => s + p.y, 0) / poly.length };
     }
     if (c) {
       cxs.push(c.x);
@@ -107,8 +106,8 @@ function frameScene(scene, w, h, out, frame) {
     return;
   const cityCx = cxs.reduce((s, v) => s + v, 0) / cxs.length;
   const cityCy = cys.reduce((s, v) => s + v, 0) / cys.length;
-  const pickShift = (vals, centre, desired, lo0, hi0) => {
-    const sorted = vals.slice().sort((a, b) => a - b);
+  const pickShift = (vals: number[], centre: number, desired: number, lo0: number, hi0: number) => {
+    const sorted = vals.slice().sort((a: number, b: number) => a - b);
     const nn = sorted.length;
     const bLo = sorted[Math.floor(nn * 0.02)] - 20;
     const bHi = sorted[Math.min(nn - 1, Math.ceil(nn * 0.98))] + 20;
@@ -133,15 +132,15 @@ function frameScene(scene, w, h, out, frame) {
     scene.water = translatePolyline(scene.water, dx, dy);
   if (scene.centreline)
     scene.centreline = translatePolyline(scene.centreline, dx, dy);
-  const floodStrips = [];
+  const floodStrips: Poly[] = [];
   if (scene.terrain === "river" && scene.centreline && scene.centreline.length >= 4 && scene.riverWidth) {
     const cl = scene.centreline;
-    const inCrop = (p) => p.x >= 0 && p.x <= out && p.y >= 0 && p.y <= out;
+    const inCrop = (p: Point) => p.x >= 0 && p.x <= out && p.y >= 0 && p.y <= out;
     const headInside = inCrop(cl[0]);
     const tailInside = inCrop(cl[cl.length - 1]);
     if (headInside || tailInside) {
       const reach = out * 1.2;
-      const extendPt = (a, b) => {
+      const extendPt = (a: Point, b: Point) => {
         let hx = a.x - b.x;
         let hy = a.y - b.y;
         const hl = Math.hypot(hx, hy) || 1;
@@ -180,7 +179,7 @@ function frameScene(scene, w, h, out, frame) {
       f.cy += dy;
     }
   }
-  let ts = null;
+  let ts: Point | null = null;
   if (scene.roads) {
     for (const road of scene.roads) {
       road.points = translatePolyline(road.points, dx, dy);
@@ -190,8 +189,8 @@ function frameScene(scene, w, h, out, frame) {
       }
     }
     const waterPoly = scene.water;
-    const inWater = (pt) => !!waterPoly && pointInPolygon(pt, waterPoly);
-    const extendOne = (ptsIn, endIdx) => {
+    const inWater = (pt: Point) => !!waterPoly && pointInPolygon(pt, waterPoly);
+    const extendOne = (ptsIn: Poly, endIdx: number) => {
       let pts = ptsIn;
       const atStart = endIdx === 0;
       if (waterPoly) {
@@ -242,7 +241,7 @@ function frameScene(scene, w, h, out, frame) {
       const newEnd = { x: ex, y: ey };
       return atStart ? [newEnd, ...pts] : [...pts, newEnd];
     };
-    const extendToEdge = (pts) => {
+    const extendToEdge = (pts: Poly) => {
       if (pts.length < 2)
         return pts;
       let out2 = extendOne(pts, 0);
@@ -256,7 +255,7 @@ function frameScene(scene, w, h, out, frame) {
     }
     {
       const edgeM = 6;
-      const reachesEdge = (pts) => {
+      const reachesEdge = (pts: Poly) => {
         for (const p of pts) {
           if (p.x <= edgeM || p.x >= out - edgeM || p.y <= edgeM || p.y >= out - edgeM)
             return true;

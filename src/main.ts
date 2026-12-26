@@ -59,7 +59,7 @@ export const LANDSCAPE_BASE_DISTANCE = 10;
 export const VALID_SETTLEMENTS = ["hamlet", "village", "small_town", "town", "large_town", "small_city", "city", "large_city", "metropolis"];
 // Pull a `from: [[Note]]` (or `source: [[Note]]`) line out of a map block, so a
 // block can draw a map from ANOTHER note's Properties. Returns { linkpath } or null.
-export function extractSourceLink(source) {
+export function extractSourceLink(source: string) {
   for (const rawLine of source.split("\n")) {
     const line = rawLine.trim();
     if (!line || line.startsWith("#"))
@@ -104,7 +104,7 @@ export function frontmatterToConfigLines(fm) {
   }
   return lines;
 }
-export function parseConfig(source) {
+export function parseConfig(source: string) {
   const errors = [];
   const config: MapConfig = {
     terrain: "coastal",
@@ -339,7 +339,7 @@ export const TownForgePlugin = class extends Plugin {
   // "trigger on new file creation" doesn't execute the template files as we write
   // them (which would prompt for town/size and could overwrite the templates).
   // Stamped place notes live in the export folder, which stays un-excluded.
-  ensureTemplaterIgnores(folder) {
+  ensureTemplaterIgnores(folder: string) {
     try {
       const reg = this.app.plugins && this.app.plugins.plugins ? this.app.plugins.plugins : null;
       const tp = reg ? reg["templater-obsidian"] : null;
@@ -416,7 +416,7 @@ export const TownForgePlugin = class extends Plugin {
   // Merge note Properties into a map block. Base layer comes from frontmatter -
   // either the note the block sits in, or, if the block has `from: [[Note]]`,
   // that other note. Explicit lines in the block always win over Properties.
-  applyPropertyConfig(source, ctx) {
+  applyPropertyConfig(source: string, ctx: CanvasRenderingContext2D) {
     const extraErrors = [];
     const app = this.app;
     let fm = null;
@@ -480,7 +480,7 @@ export const TownForgePlugin = class extends Plugin {
     bar.empty();
     bar.createSpan({ text: `Could not edit this block here. Add the line "engine: ${LATEST_ENGINE}" to it yourself.` });
   }
-  renderBlock(source, el, ctx) {
+  renderBlock(source: string, el, ctx: CanvasRenderingContext2D) {
     const applied = this.applyPropertyConfig(source, ctx);
     const { config, errors } = parseConfig(applied.source);
     for (const m of applied.errors)
@@ -653,7 +653,7 @@ export const TownForgeSettingTab = class extends PluginSettingTab {
         if (canDetect) {
           try {
             const names = await api.tables();
-            hubReady = new Set(names.map((n) => String(n).toLowerCase())).has("tf-inn");
+            hubReady = new Set(names.map((n: number) => String(n).toLowerCase())).has("tf-inn");
           } catch { canDetect = false; }
         }
         // Step 4 - portrait pack (adds NPC faces; templates degrade gracefully without it).
@@ -677,7 +677,7 @@ export const TownForgeSettingTab = class extends PluginSettingTab {
 
         _tfSteps.empty();
         _tfSteps.createDiv({ text: "Set-up checklist - do these in order:", cls: "tf-s-steps-head" });
-        const row = (state, text) => {
+        const row = (state, text: string) => {
           const mark = state === true ? "✅" : state === "warn" ? "⚠️" : "❌";
           const d = _tfSteps.createDiv({ text: `${mark} ${text}`, cls: "tf-s-steps-row" });
           return d;
@@ -725,7 +725,7 @@ export const TownForgeSettingTab = class extends PluginSettingTab {
               let zm = app2.plugins.plugins["zoom-map"];
               if (!zm) { new Notice("TTRPG Tools - Maps is installed but not enabled - enable it first.", 7000); return; }
               if (!Array.isArray(zm.settings.icons)) zm.settings.icons = [];
-              let byKey = new Map(zm.settings.icons.map((i) => [i.key, i]));
+              let byKey = new Map(zm.settings.icons.map((i: number) => [i.key, i]));
               let added = 0, updated = 0;
               for (let k = 0; k < TF_ICON_LIBRARY.length; k++) {
                 let ic = TF_ICON_LIBRARY[k];
@@ -856,7 +856,7 @@ export const TownForgeSettingTab = class extends PluginSettingTab {
       }
     }
   }
-  renderPinTypeRow(host, t, index, redraw) {
+  renderPinTypeRow(host, t: number, index, redraw) {
     const save = async () => {
       await this.plugin.saveSettings();
     };
@@ -878,7 +878,7 @@ export const TownForgeSettingTab = class extends PluginSettingTab {
       redraw();
     };
     const grid = card.createDiv({ cls: "tf-s-pin-grid" });
-    const field = (label, widthEm) => {
+    const field = (label: string, widthEm) => {
       const wrap = grid.createDiv({ cls: "tf-s-pin-field" });
       wrap.setCssStyles({ minWidth: `${widthEm}em` });
       wrap.createEl("label", { text: label, cls: "tf-s-pin-field-label" });
@@ -985,7 +985,7 @@ return { name, subtype };`;
     subIn.value = (t.subtypes ?? []).join(", ");
     subIn.placeholder = "e.g. general, weapon, armor, alchemy, magic";
     subIn.onchange = async () => {
-      const arr = subIn.value.split(",").map((s) => s.trim()).filter((s) => s.length);
+      const arr = subIn.value.split(",").map((s: number) => s.trim()).filter((s: number) => s.length);
       t.subtypes = arr.length ? arr : void 0;
       await save();
     };

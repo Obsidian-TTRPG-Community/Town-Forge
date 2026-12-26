@@ -1,5 +1,10 @@
 import type { PinType } from "./types";
 
+
+
+
+
+
 export const SCALE_REFERENCE_HOUSES = 600;
 export const SHOP_LISTS = {
   surnames: ["Oakhart", "Vance", "Hollick", "Jessop", "Pemberton", "Ironhand", "Foxglove", "Thornwood", "Ashby", "Crane", "Marlow", "Pike", "Quill", "Rooke", "Sallow", "Tanner", "Underhill", "Welk", "Brightwater", "Dunmore", "Fenwick", "Garrow"],
@@ -97,13 +102,13 @@ export function parsePinTypesJson(json) {
         nouns: toStrArr(nl.nouns, GENERIC_LISTS.nouns)
       };
       if (Array.isArray(nl.proper)) {
-        const p = nl.proper.map((x) => String(x)).filter((s) => s.length > 0);
+        const p = nl.proper.map((x: number) => String(x)).filter((s: number) => s.length > 0);
         if (p.length)
           t.nameLists.proper = p;
       }
     }
     if (Array.isArray(o.subtypes)) {
-      const st = o.subtypes.map((x) => String(x).trim()).filter((s) => s.length > 0);
+      const st = o.subtypes.map((x: number) => String(x).trim()).filter((s: number) => s.length > 0);
       if (st.length)
         t.subtypes = st;
     }
@@ -111,7 +116,7 @@ export function parsePinTypesJson(json) {
   }
   return { types };
 }
-export function toStrArr(v, fallback) {
+export function toStrArr(v: number, fallback) {
   if (!Array.isArray(v))
     return [...fallback];
   const out = v.map((x) => String(x)).filter((s) => s.length > 0);

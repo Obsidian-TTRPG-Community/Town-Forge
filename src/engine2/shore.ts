@@ -9,7 +9,7 @@
  * Everything here works on a finished layout, so no random numbers are used and
  * nothing away from the water can move.
  */
-import type { Point, Poly } from "../types";
+import type { CityWalls, House, Outbuilding, Point, Poly, Road, WallRing } from "../types";
 import { pointInPolygonNonzero } from "../engine1/geometry";
 
 /** Streets are drawn 4 px wider than their block, and walls stand about 9 px outside it. */
@@ -138,8 +138,7 @@ function outline(poly: Poly, step: number): Poly {
   return out;
 }
 
-export interface House { centre: Point; size: [number, number]; angle: number; polygon?: Poly }
-export const corners = (h: House): Poly => h.polygon ?? [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => {
+export const corners = (h: House | Outbuilding): Poly => (h as House).polygon ?? [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => {
   const x = (u * h.size[0]) / 2, y = (v * h.size[1]) / 2, c = Math.cos(h.angle), s = Math.sin(h.angle);
   return { x: h.centre.x + x * c - y * s, y: h.centre.y + x * s + y * c };
 });
@@ -175,18 +174,18 @@ export function dryCity(scene: { street_base?: Poly[]; parks?: Poly[] }, houses:
 }
 
 /** Step village houses back from the water, or drop one that has nowhere to go. */
-export function dryHouses(houses: House[], shore: Shore): House[] {
-  const out: House[] = [];
-  const wet: House[] = [];
+export function dryHouses<T extends House>(houses: T[], shore: Shore): T[] {
+  const out: T[] = [];
+  const wet: T[] = [];
   const depth = (h: House) => { let worst = Infinity, bank: Point | null = null, at = h.centre; for (const p of outline(corners(h), 4)) { const s = shore.at(p); if (s.d < worst) { worst = s.d; bank = s.bank; at = p; } } return { worst, bank, at }; };
   for (const h of houses) (depth(h).worst < HOUSE_CLEARANCE ? wet : out).push(h);
   for (const h of wet) {
-    let cur: House | null = h;
+    let cur: T | null = h;
     for (let k = 0; k < 4 && cur; k++) {
       const { worst, at } = depth(cur);
       if (worst >= HOUSE_CLEARANCE - 0.5) break;
       const to = shore.push(at, HOUSE_CLEARANCE), dx = to.x - at.x, dy = to.y - at.y;
-      const next: House = { ...cur, centre: { x: cur.centre.x + dx, y: cur.centre.y + dy } };
+      const next: T = { ...cur, centre: { x: cur.centre.x + dx, y: cur.centre.y + dy } };
       if (cur.polygon) next.polygon = cur.polygon.map((p) => ({ x: p.x + dx, y: p.y + dy }));
       cur = Math.hypot(next.centre.x - h.centre.x, next.centre.y - h.centre.y) > 26 ? null : next;
     }
@@ -198,12 +197,9 @@ export function dryHouses(houses: House[], shore: Shore): House[] {
   return out;
 }
 
-interface Gate { pos: Point; angle: number; ringI: number }
-interface Ring { ring: Poly; gates: Gate[]; towers: Poly; open?: boolean }
-export type Walls = Ring & { rings?: Ring[] };
 /** Bring city walls that wandered into the water back onto the bank. */
-export function dryWalls(walls: Walls, shore: Shore): Walls {
-  const fix = (r: Ring): Ring => {
+export function dryWalls(walls: CityWalls, shore: Shore): CityWalls {
+  const fix = (r: WallRing): WallRing => {
     const moved = r.ring.map((p) => shore.push(p, WALL_CLEARANCE));
     // A stretch between two dry points can still cut a corner over the water.
     const ring: Poly = [];
@@ -222,10 +218,9 @@ export function dryWalls(walls: Walls, shore: Shore): Walls {
   return { ...walls, ...rings[0], rings };
 }
 
-interface Road { points: Poly; class?: string; role?: string }
 /** A road that runs over water becomes a bridge there. One that runs out into it stops at the bank. */
-export function bridgeRoads<T extends Road>(roads: T[], shore: Shore, longest: number): T[] {
-  const out: T[] = [];
+export function bridgeRoads(roads: Road[], shore: Shore, longest: number): Road[] {
+  const out: Road[] = [];
   for (const road of roads) {
     if (road.class === "bridge" || road.points.length < 2) { out.push(road); continue; }
     const pts: Poly = [];

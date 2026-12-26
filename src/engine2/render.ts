@@ -1,8 +1,8 @@
-// @ts-nocheck -- adapted from engine 1's reconstructed, untyped renderer
 /* Engine 2's drawing: engine 1's look, with a beach and shallows that follow the bank cleanly. */
 import { PALETTE, ROAD_COL, STREET_COL, bufferPolygon, drawBarracks, drawCastle, drawCathedral, drawContourMountain, drawDock, drawFarms, drawForests, drawMarket, drawOutbuildings, drawSmallHouse, drawTower, drawVignetteAndTitle, pathPoly, pickRoofColours, rgbLift, strokePolyline } from "../engine1/render";
+import type { Scene } from "../types";
 
-export function drawBase(ctx, scene, w, h) {
+export function drawBase(ctx: CanvasRenderingContext2D, scene: Scene, w: number, h: number) {
   ctx.fillStyle = PALETTE.grassBase;
   ctx.fillRect(0, 0, w, h);
   const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) * 0.6);
@@ -66,7 +66,7 @@ export function drawBase(ctx, scene, w, h) {
     }
   }
 }
-export function renderFull(ctx, scene, w, h, title, mapDistance = 8, distanceUnit = "miles", name) {
+export function renderFull(ctx: CanvasRenderingContext2D, scene: Scene, w: number, h: number, title: string, mapDistance = 8, distanceUnit = "miles", name: string) {
   drawBase(ctx, scene, w, h);
   let excludeZone;
   if (scene.footprint && scene.footprint.length >= 3) {
@@ -227,7 +227,7 @@ export function renderFull(ctx, scene, w, h, title, mapDistance = 8, distanceUni
     drawDock(ctx, scene.dock);
   drawVignetteAndTitle(ctx, w, h, name && name.trim() ? name : title, mapDistance, distanceUnit);
 }
-export function renderScene(ctx, scene, w, h, title, mapDistance = 8, distanceUnit = "miles") {
+export function renderScene(ctx: CanvasRenderingContext2D, scene: Scene, w: number, h: number, title: string, mapDistance = 8, distanceUnit = "miles") {
   drawBase(ctx, scene, w, h);
   drawForests(ctx, scene);
   drawVignetteAndTitle(ctx, w, h, title, mapDistance, distanceUnit);

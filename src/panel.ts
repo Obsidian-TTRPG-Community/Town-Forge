@@ -3,7 +3,7 @@ import { buildMarkersFile, builtinName, collectSlots } from "./markers";
 import { engineFor, LATEST_ENGINE, MAP_SIZE_BY_SIZE, ORIGINAL_ENGINE } from "./engines";
 import { LANDSCAPE_BASE_DISTANCE, SIZE_BASE_DISTANCE } from "./main";
 import { EXTENTS } from "./engine2/extent";
-import type { Extent, MapState, PinType, Scene } from "./types";
+import type { GenerateOptions, MapState, Point, Scene } from "./types";
 
 export const TOWN_FORGE_VIEW = "town-forge-preview";
 export const TERRAINS = ["inland", "coastal", "river", "lake", "mountain"];
@@ -29,8 +29,8 @@ export function randomSeed() {
     s += SYLL[Math.floor(Math.random() * SYLL.length)];
   return s;
 }
-export function titleCase(s) {
-  return s.replace(/(^|\s)\w/g, (c) => c.toUpperCase());
+export function titleCase(s: number) {
+  return s.replace(/(^|\s)\w/g, (c: Point) => c.toUpperCase());
 }
 export function randomName() {
   const a = SYLL[Math.floor(Math.random() * SYLL.length)];
@@ -147,16 +147,16 @@ export const TownForgePreviewView = class extends ItemView {
     root.addClass("town-forge-panel", "tf-p-root");
     root.createEl("h4", { text: "Town Forge", cls: "tf-p-title" });
     const controls = root.createDiv({ cls: "tf-p-controls" });
-    const row = (labelText) => {
+    const row = (labelText: string) => {
       const r = controls.createDiv({ cls: "tf-p-row" });
       r.createEl("label", { text: labelText, cls: "tf-p-row-label" });
       return r;
     };
-    const sectionLabel = (t) => {
+    const sectionLabel = (t: number) => {
       const s = controls.createDiv({ text: t, cls: "tf-p-section-label" });
       return s;
     };
-    const dropdown = (parent, opts, cur, onChange) => {
+    const dropdown = (parent, opts: GenerateOptions, cur, onChange) => {
       const sel = parent.createEl("select", { cls: "tf-p-select" });
       for (const o of opts) {
         const opt = sel.createEl("option", { text: o, value: o });
@@ -195,30 +195,30 @@ export const TownForgePreviewView = class extends ItemView {
     };
     const versionRow = row("Map version");
     const versions = { [`${LATEST_ENGINE} (current)`]: LATEST_ENGINE, [`${ORIGINAL_ENGINE} (original)`]: ORIGINAL_ENGINE };
-    const versionSelect = dropdown(versionRow, Object.keys(versions), Object.keys(versions).find((k) => versions[k] === this.state.engine), (v) => {
+    const versionSelect = dropdown(versionRow, Object.keys(versions), Object.keys(versions).find((k) => versions[k] === this.state.engine), (v: number) => {
       this.state.engine = versions[v];
       this.markStaleOrRefresh(true);
     });
     versionSelect.setAttr("aria-label", "Use version 1 to match a map made before version 2 existed");
     sectionLabel("Place");
-    dropdown(row("Terrain"), TERRAINS, this.state.terrain, (v) => {
+    dropdown(row("Terrain"), TERRAINS, this.state.terrain, (v: number) => {
       this.state.terrain = v;
       this.markStaleOrRefresh(true);
     });
     const dirRow = row("Sea side");
     this.dirRowEl = dirRow;
-    dropdown(dirRow, DIRECTIONS, this.state.direction, (v) => {
+    dropdown(dirRow, DIRECTIONS, this.state.direction, (v: number) => {
       this.state.direction = v;
       this.markStaleOrRefresh(true);
     });
-    dropdown(row("Mode"), ["full", "landscape"], this.state.mode, (v) => {
+    dropdown(row("Mode"), ["full", "landscape"], this.state.mode, (v: number) => {
       this.state.mode = v;
       this.updateVisibility();
       this.markStaleOrRefresh(true);
     });
     const settlementRow = row("Settlement");
     this.settlementRowEl = settlementRow;
-    dropdown(settlementRow, SETTLEMENTS, this.state.settlement, (v) => {
+    dropdown(settlementRow, SETTLEMENTS, this.state.settlement, (v: number) => {
       this.state.settlement = v;
       this.markStaleOrRefresh(true);
     });
@@ -255,7 +255,7 @@ export const TownForgePreviewView = class extends ItemView {
       this.markStaleOrRefresh(true);
     };
     sectionLabel("Density");
-    const slider = (labelText, min, max, step, val, fmt, onChange) => {
+    const slider = (labelText: string, min, max, step: number, val, fmt, onChange) => {
       const r = row(labelText);
       const s = r.createEl("input", { type: "range", cls: "tf-p-slider" });
       s.min = String(min);
@@ -269,15 +269,15 @@ export const TownForgePreviewView = class extends ItemView {
       s.onchange = () => onChange(parseFloat(s.value));
       return s;
     };
-    slider("Farms", 0, 2, 0.25, this.state.farm, (v) => `${v.toFixed(2)}\xD7`, (v) => {
+    slider("Farms", 0, 2, 0.25, this.state.farm, (v: number) => `${v.toFixed(2)}\xD7`, (v: number) => {
       this.state.farm = v;
       this.markStaleOrRefresh(true);
     });
-    slider("Forest", 0, 2, 0.25, this.state.forest, (v) => `${v.toFixed(2)}\xD7`, (v) => {
+    slider("Forest", 0, 2, 0.25, this.state.forest, (v: number) => `${v.toFixed(2)}\xD7`, (v: number) => {
       this.state.forest = v;
       this.markStaleOrRefresh(true);
     });
-    this.mountainSlider = slider("Mtn size", 0, 12, 1, this.state.mountain, (v) => `${v}`, (v) => {
+    this.mountainSlider = slider("Mtn size", 0, 12, 1, this.state.mountain, (v: number) => `${v}`, (v: number) => {
       this.state.mountain = v;
       this.markStaleOrRefresh(true);
     });
@@ -299,7 +299,7 @@ export const TownForgePreviewView = class extends ItemView {
     this.landmarksSection = sectionLabel("Landmarks");
     const triRow = controls.createDiv({ cls: "tf-p-tri-row" });
     this.landmarksRowEl = triRow;
-    const triBtn = (labelText, key) => {
+    const triBtn = (labelText: string, key: string) => {
       const b = triRow.createEl("button", { cls: "tf-p-tri-btn" });
       const paint = () => {
         const st = this.state[key];
@@ -327,7 +327,7 @@ export const TownForgePreviewView = class extends ItemView {
     this.canvas = viewport.createEl("canvas", { cls: "tf-p-canvas" });
     const zoomBar = viewport.createDiv({ cls: "tf-p-zoom-bar" });
     zoomBar.addEventListener("pointerdown", (e) => e.stopPropagation());
-    const mkZoomBtn = (label, aria, fn) => {
+    const mkZoomBtn = (label: string, aria, fn) => {
       const b = zoomBar.createEl("button", { text: label, cls: "tf-p-zoom-btn" });
       b.setAttr("aria-label", aria);
       b.onclick = (e) => {
@@ -480,7 +480,7 @@ export const TownForgePreviewView = class extends ItemView {
   }
   overrides() {
     const s = this.state;
-    const tri = (t) => t === "auto" ? void 0 : t === "on";
+    const tri = (t: number) => t === "auto" ? void 0 : t === "on";
     return {
       walls: tri(s.walls),
       castle: tri(s.castle),
@@ -601,7 +601,7 @@ export const TownForgePreviewView = class extends ItemView {
   // there.  Obsidian has no recursive mkdir, so build the path segment by
   // segment.
   async ensureFolder(folderPath) {
-    const parts = folderPath.split("/").filter((p) => p.length);
+    const parts = folderPath.split("/").filter((p: Point) => p.length);
     let cur = "";
     for (const part of parts) {
       cur = cur ? `${cur}/${part}` : part;
@@ -691,7 +691,7 @@ export const TownForgePreviewView = class extends ItemView {
   }
   // Candidate template filenames for a building type, most-specific first.
   // Tolerates case + singular/plural, e.g. shop -> Shop.md, shops.md, Shops.md.
-  templateCandidates(buildingType) {
+  templateCandidates(buildingType: string) {
     const lower = buildingType.toLowerCase();
     const cap = lower.charAt(0).toUpperCase() + lower.slice(1);
     const plural = lower.endsWith("s") ? lower : lower + "s";
@@ -701,7 +701,7 @@ export const TownForgePreviewView = class extends ItemView {
   // Read a template's text for a building type, or null if none found.  Tries
   // exact path candidates first, then a case-insensitive scan of the template
   // folder so "shop.md" / "Shop.md" / "Shops.md" all resolve.
-  async readTemplate(buildingType) {
+  async readTemplate(buildingType: string) {
     const tf = (this.getTemplateFolder() || "Templates/TownForge").replace(/^\/+|\/+$/g, "");
     const candidates = this.templateCandidates(buildingType);
     for (const fname of candidates) {
@@ -735,10 +735,10 @@ export const TownForgePreviewView = class extends ItemView {
   // there; otherwise prepend a small frontmatter block.  `town`, `subtype`
   // (when present), and `size` (the settlement size, when present) are added
   // too so templates / Randomness rolls can read them.
-  ensureTypeFrontmatter(body, type, town, subtype, size) {
+  ensureTypeFrontmatter(body: string, type: string, town: string, subtype: string, size: string) {
     body = body.replace(/\r\n/g, "\n");
     const fmMatch = body.match(/^---\n([\s\S]*?)\n---\n?/);
-    const yamlVal = (v) => /[:#\-?[\]{},&*!|>'"%@`]/.test(v) ? JSON.stringify(v) : v;
+    const yamlVal = (v: number) => /[:#\-?[\]{},&*!|>'"%@`]/.test(v) ? JSON.stringify(v) : v;
     const hasSub = !!(subtype && subtype.trim());
     const hasSize = !!(size && size.trim());
     if (fmMatch) {
@@ -781,11 +781,11 @@ ${sub}${sz}town: ${yamlVal(town)}
 ${body}`;
   }
   // Fill {{name}}, {{type}}, {{subtype}}, {{size}}, {{town}} tokens; Randomness syntax is left intact.
-  fillTemplate(tpl, name, type, town, subtype, size) {
+  fillTemplate(tpl, name: string, type: string, town: string, subtype: string, size: string) {
     return tpl.replace(/\{\{\s*name\s*\}\}/g, () => name).replace(/\{\{\s*type\s*\}\}/g, () => type).replace(/\{\{\s*subtype\s*\}\}/g, () => subtype ?? "").replace(/\{\{\s*size\s*\}\}/g, () => size ?? "").replace(/\{\{\s*town\s*\}\}/g, () => town);
   }
   // Built-in fallback note when no template exists for a type.
-  defaultPlaceNote(name, type, town) {
+  defaultPlaceNote(name: string, type: string, town: string) {
     return [`# ${name}`, "", `*${type} in ${town}.*`, "", "_No template found \u2014 create one in your Town Forge template folder to flesh this out._", ""].join("\n");
   }
   // Turn positioned slots into named places.  Each pin type names either via
@@ -793,7 +793,7 @@ ${body}`;
   // custom JS hook (power users — may call other plugins like Randomness).
   // A failing or empty JS hook falls back to the built-in generator so a bad
   // hook never breaks the export.
-  async resolveNames(slots, town) {
+  async resolveNames(slots, town: string) {
     const types = new Map(this.getPinTypes().map((t) => [t.id, t]));
     const usedByType = /* @__PURE__ */ new Map();
     const places = [];
@@ -842,7 +842,7 @@ ${body}`;
   // town, type, index, subtypes (the configured subtype list for this pin).
   // May resolve to EITHER a string (the name; subtype empty) OR an object
   // { name, subtype } — the correlated path, where one roll yields both.
-  async runNameHook(body, ctx) {
+  async runNameHook(body: string, ctx: CanvasRenderingContext2D) {
     const app = this.app;
     const rdm = app.plugins?.plugins?.["randomness"];
     const api = rdm?.api;
@@ -874,7 +874,7 @@ ${body}`;
   // of folder — stay unambiguous and the pins keep working.  Templates are
   // cached per type to avoid re-reading.  Returns counts so the caller can tell
   // the user whether templates were found.
-  async writePlaceNotes(places, folder, town, size) {
+  async writePlaceNotes(places, folder: string, town: string, size: string) {
     const tplCache = /* @__PURE__ */ new Map();
     const usedTitles = /* @__PURE__ */ new Set();
     const ensuredFolders = /* @__PURE__ */ new Set([folder]);
@@ -947,7 +947,7 @@ ${body}`;
     else
       this.panY = Math.min(0, Math.max(minY, this.panY));
   }
-  zoomBy(factor, centre) {
+  zoomBy(factor, centre: Point) {
     const vw = this.viewport.clientWidth;
     const vh = this.viewport.clientHeight || this.canvas.clientHeight;
     const cx = centre ? centre.x : vw / 2;

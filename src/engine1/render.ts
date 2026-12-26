@@ -1,5 +1,6 @@
 import { pointInPolygonNonzero } from "./geometry";
 import { buildHeightField, contourSegments, hillshadeAt } from "./mountains";
+import type { Barracks, Castle, Cathedral, Dock, Farm, HeightField, Market, Mountain, Outbuilding, Pair, Point, Poly, Scene, Tower } from "../types";
 
 export const PALETTE = {
   grassBase: "rgb(155,178,115)",
@@ -13,14 +14,14 @@ export const PALETTE = {
   ink: "rgb(35,35,35)",
   vignette: "rgb(25,35,40)"
 };
-export function pathPoly(ctx, poly) {
+export function pathPoly(ctx: CanvasRenderingContext2D, poly: Poly) {
   ctx.beginPath();
   ctx.moveTo(poly[0].x, poly[0].y);
   for (let i = 1; i < poly.length; i++)
     ctx.lineTo(poly[i].x, poly[i].y);
   ctx.closePath();
 }
-export function bufferPolygon(poly, dist) {
+export function bufferPolygon(poly: Poly, dist: number) {
   const n = poly.length;
   const out = [];
   let area = 0;
@@ -42,7 +43,7 @@ export function bufferPolygon(poly, dist) {
   }
   return out;
 }
-export function drawBase(ctx, scene, w, h) {
+export function drawBase(ctx: CanvasRenderingContext2D, scene: Scene, w: number, h: number) {
   ctx.fillStyle = PALETTE.grassBase;
   ctx.fillRect(0, 0, w, h);
   const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) * 0.6);
@@ -110,7 +111,7 @@ export const HYPSO = [
   [246, 236, 214]
 ];
 export const GRASS_RGB = [155, 178, 115];
-export function reliefColor(field, gx, gy, v, maxH) {
+export function reliefColor(field: HeightField, gx: number, gy: number, v: number, maxH: number) {
   const sh = hillshadeAt(field, field.minx + gx * field.cell, field.miny + gy * field.cell);
   const band = Math.min(HYPSO.length - 1, Math.floor(v * HYPSO.length));
   const [r, g, b] = HYPSO[band];
@@ -134,7 +135,7 @@ export function reliefColor(field, gx, gy, v, maxH) {
   B = Math.round(B / q) * q;
   return `rgb(${R},${G},${B})`;
 }
-export function drawContourMountain(ctx, mtn, water) {
+export function drawContourMountain(ctx: CanvasRenderingContext2D, mtn: Mountain, water: Poly) {
   const field = buildHeightField(mtn, 4, 44, water);
   const { H, GW, GH, cell, minx, miny, maxH } = field;
   if (maxH <= 0)
@@ -195,7 +196,7 @@ export function drawContourMountain(ctx, mtn, water) {
     ctx.stroke();
   }
 }
-export function drawForests(ctx, scene, excludeZone?, extraExclude?) {
+export function drawForests(ctx: CanvasRenderingContext2D, scene: Scene, excludeZone?: Poly, extraExclude?: { c: Point; r: number }) {
   if (!scene.forests)
     return;
   const TREE_DARK = "rgb(48,76,40)";
@@ -282,7 +283,7 @@ export function drawForests(ctx, scene, excludeZone?, extraExclude?) {
     }
   }
 }
-export function polyArea(poly) {
+export function polyArea(poly: Poly) {
   let s = 0;
   for (let i = 0; i < poly.length; i++) {
     const a = poly[i];
@@ -291,7 +292,7 @@ export function polyArea(poly) {
   }
   return s / 2;
 }
-export function pointInPoly2(pt, poly) {
+export function pointInPoly2(pt: Point, poly: Poly) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const xi = poly[i].x, yi = poly[i].y;
@@ -301,7 +302,7 @@ export function pointInPoly2(pt, poly) {
   }
   return inside;
 }
-export function drawVignetteAndTitle(ctx, w, h, title, mapDistance, distanceUnit) {
+export function drawVignetteAndTitle(ctx: CanvasRenderingContext2D, w: number, h: number, title: string, mapDistance: number, distanceUnit: string) {
   const vg = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.4, w / 2, h / 2, Math.max(w, h) * 0.72);
   vg.addColorStop(0, "rgba(20,30,34,0)");
   vg.addColorStop(1, "rgba(20,30,34,0.42)");
@@ -360,7 +361,7 @@ export function drawVignetteAndTitle(ctx, w, h, title, mapDistance, distanceUnit
   ctx.fillText("N", ccx, ccy - cr * 0.72);
   drawScaleBar(ctx, w, h, unit, mapDistance, distanceUnit);
 }
-export function niceRound(x) {
+export function niceRound(x: number) {
   if (x <= 0)
     return 1;
   const exp = Math.floor(Math.log10(x));
@@ -375,12 +376,12 @@ export function niceRound(x) {
     nice = 1;
   return nice * base;
 }
-export function fmtDist(v) {
+export function fmtDist(v: number) {
   if (Number.isInteger(v))
     return String(v);
   return String(parseFloat(v.toFixed(2)));
 }
-export function drawScaleBar(ctx, w, h, unit, mapDistance, distanceUnit) {
+export function drawScaleBar(ctx: CanvasRenderingContext2D, w: number, h: number, unit: number, mapDistance: number, distanceUnit: string) {
   const distPerPx = mapDistance / w;
   const targetPx = w * 0.18;
   const rawDist = targetPx * distPerPx;
@@ -409,12 +410,12 @@ export function drawScaleBar(ctx, w, h, unit, mapDistance, distanceUnit) {
   ctx.fillText(`${fmtDist(niceDist)} ${distanceUnit}`, barX + barW + 4, labelY + unit * 0.022 * 0);
   ctx.textAlign = "center";
 }
-export function renderScene(ctx, scene, w, h, title, mapDistance = 8, distanceUnit = "miles") {
+export function renderScene(ctx: CanvasRenderingContext2D, scene: Scene, w: number, h: number, title: string, mapDistance = 8, distanceUnit = "miles") {
   drawBase(ctx, scene, w, h);
   drawForests(ctx, scene);
   drawVignetteAndTitle(ctx, w, h, title, mapDistance, distanceUnit);
 }
-export function roundRect(ctx, x, y, w, h, r) {
+export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r);
@@ -435,7 +436,7 @@ export const ROOF_PALETTE = [
   [[110, 116, 122], [78, 84, 92]]
   // slate
 ];
-export function pickRoofColours(seed) {
+export function pickRoofColours(seed: number) {
   const palI = seed % 8;
   if (palI < 3)
     return ROOF_PALETTE[palI];
@@ -443,13 +444,13 @@ export function pickRoofColours(seed) {
     return ROOF_PALETTE[palI - 3];
   return ROOF_PALETTE[3];
 }
-export function rgb(c) {
+export function rgb(c: number[]) {
   return `rgb(${c[0]},${c[1]},${c[2]})`;
 }
-export function rgbLift(c, amt) {
+export function rgbLift(c: number[], amt: number) {
   return `rgb(${Math.min(255, c[0] + amt)},${Math.min(255, c[1] + amt)},${Math.min(255, c[2] + amt)})`;
 }
-export function strokePolyline(ctx, pts) {
+export function strokePolyline(ctx: CanvasRenderingContext2D, pts: Poly) {
   if (pts.length < 2)
     return;
   ctx.beginPath();
@@ -458,7 +459,7 @@ export function strokePolyline(ctx, pts) {
     ctx.lineTo(pts[i].x, pts[i].y);
   ctx.stroke();
 }
-export function renderFull(ctx, scene, w, h, title, mapDistance = 8, distanceUnit = "miles", name) {
+export function renderFull(ctx: CanvasRenderingContext2D, scene: Scene, w: number, h: number, title: string, mapDistance = 8, distanceUnit = "miles", name: string) {
   drawBase(ctx, scene, w, h);
   let excludeZone;
   if (scene.footprint && scene.footprint.length >= 3) {
@@ -619,8 +620,8 @@ export function renderFull(ctx, scene, w, h, title, mapDistance = 8, distanceUni
     drawDock(ctx, scene.dock);
   drawVignetteAndTitle(ctx, w, h, name && name.trim() ? name : title, mapDistance, distanceUnit);
 }
-export function drawDock(ctx, dock) {
-  const fillStroke = (poly, fill, stroke, lw = 1) => {
+export function drawDock(ctx: CanvasRenderingContext2D, dock: Dock) {
+  const fillStroke = (poly: Poly, fill: string, stroke: string, lw = 1) => {
     ctx.fillStyle = fill;
     ctx.strokeStyle = stroke;
     ctx.lineWidth = lw;
@@ -628,7 +629,7 @@ export function drawDock(ctx, dock) {
     ctx.fill();
     ctx.stroke();
   };
-  const shadow = (poly, ox, oy, a) => {
+  const shadow = (poly: Poly, ox: number, oy: number, a: number) => {
     ctx.fillStyle = `rgba(0,0,0,${a})`;
     ctx.beginPath();
     ctx.moveTo(poly[0].x + ox, poly[0].y + oy);
@@ -714,8 +715,8 @@ export function drawDock(ctx, dock) {
     ctx.stroke();
   }
 }
-export function drawOutbuildings(ctx, obs) {
-  const rotRect = (cx, cy, long, short, ang) => {
+export function drawOutbuildings(ctx: CanvasRenderingContext2D, obs: Outbuilding[]) {
+  const rotRect = (cx: number, cy: number, long: number, short: number, ang: number) => {
     const ca = Math.cos(ang);
     const sa = Math.sin(ang);
     const hl = long / 2;
@@ -726,7 +727,7 @@ export function drawOutbuildings(ctx, obs) {
     }
     return out;
   };
-  const fillStroke = (poly, fill, stroke) => {
+  const fillStroke = (poly: Poly, fill: string, stroke: string) => {
     ctx.fillStyle = fill;
     ctx.strokeStyle = stroke;
     ctx.lineWidth = 1;
@@ -734,7 +735,7 @@ export function drawOutbuildings(ctx, obs) {
     ctx.fill();
     ctx.stroke();
   };
-  const shadow = (poly, ox, oy, a) => {
+  const shadow = (poly: Poly, ox: number, oy: number, a: number) => {
     ctx.fillStyle = `rgba(0,0,0,${a})`;
     ctx.beginPath();
     ctx.moveTo(poly[0].x + ox, poly[0].y + oy);
@@ -743,7 +744,7 @@ export function drawOutbuildings(ctx, obs) {
     ctx.closePath();
     ctx.fill();
   };
-  const ridge = (poly, col) => {
+  const ridge = (poly: Poly, col: string) => {
     const m1 = { x: (poly[0].x + poly[3].x) / 2, y: (poly[0].y + poly[3].y) / 2 };
     const m2 = { x: (poly[1].x + poly[2].x) / 2, y: (poly[1].y + poly[2].y) / 2 };
     ctx.strokeStyle = col;
@@ -820,7 +821,7 @@ export function drawOutbuildings(ctx, obs) {
     }
   }
 }
-export function drawFarms(ctx, farms) {
+export function drawFarms(ctx: CanvasRenderingContext2D, farms: Farm[]) {
   const fieldFill = "rgb(201,192,166)";
   const fieldEdge = "rgb(128,116,94)";
   const furrow = "rgba(160,148,122,0.65)";
@@ -895,7 +896,7 @@ export function drawFarms(ctx, farms) {
     }
   }
 }
-export function drawCastle(ctx, c) {
+export function drawCastle(ctx: CanvasRenderingContext2D, c: Castle) {
   const bailey = c.bailey;
   if (bailey.length < 3)
     return;
@@ -908,8 +909,8 @@ export function drawCastle(ctx, c) {
   const stoneLight = "rgb(132,122,108)";
   const roofA = "rgb(96,66,52)";
   const roofD = "rgb(66,44,34)";
-  const ccx = bailey.reduce((s, p) => s + p.x, 0) / bailey.length;
-  const ccy = bailey.reduce((s, p) => s + p.y, 0) / bailey.length;
+  const ccx = bailey.reduce((s: number, p: Point) => s + p.x, 0) / bailey.length;
+  const ccy = bailey.reduce((s: number, p: Point) => s + p.y, 0) / bailey.length;
   const n = bailey.length;
   if (c.approach && c.approach.length >= 2) {
     ctx.strokeStyle = "rgb(188,170,134)";
@@ -948,7 +949,7 @@ export function drawCastle(ctx, c) {
     ctx.strokeRect(bx - r, by - r * 0.7, r * 2, r * 1.4);
   }
   const gateGap = 9;
-  const nearGate = (p) => gate != null && Math.hypot(p.x - gate.x, p.y - gate.y) < gateGap;
+  const nearGate = (p: Point) => gate != null && Math.hypot(p.x - gate.x, p.y - gate.y) < gateGap;
   const ring = [];
   for (let i = 0; i < n; i++) {
     const a = bailey[i];
@@ -959,7 +960,7 @@ export function drawCastle(ctx, c) {
       ring.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
     }
   }
-  const flush = (sp) => {
+  const flush = (sp: Poly) => {
     if (sp.length < 2)
       return;
     ctx.lineCap = "round";
@@ -1027,8 +1028,8 @@ export function drawCastle(ctx, c) {
     }
   }
   if (keep.length >= 3) {
-    const kcx = keep.reduce((s, p) => s + p.x, 0) / keep.length;
-    const kcy = keep.reduce((s, p) => s + p.y, 0) / keep.length;
+    const kcx = keep.reduce((s: number, p: Point) => s + p.x, 0) / keep.length;
+    const kcy = keep.reduce((s: number, p: Point) => s + p.y, 0) / keep.length;
     const big = keep.map((p) => ({ x: (p.x - kcx) * 1.25 + kcx, y: (p.y - kcy) * 1.25 + kcy }));
     ctx.fillStyle = "rgba(0,0,0,0.35)";
     ctx.beginPath();
@@ -1067,7 +1068,7 @@ export function drawCastle(ctx, c) {
     }
   }
 }
-export function drawCathedral(ctx, c) {
+export function drawCathedral(ctx: CanvasRenderingContext2D, c: Cathedral) {
   const wallD = "rgb(54,48,40)";
   const wallL = "rgb(158,148,132)";
   const roofA = "rgb(92,62,50)";
@@ -1095,9 +1096,9 @@ export function drawCathedral(ctx, c) {
     ctx.fill();
     ctx.stroke();
   }
-  const insetRoof = (poly) => {
-    const pcx = poly.reduce((s, p) => s + p.x, 0) / poly.length;
-    const pcy = poly.reduce((s, p) => s + p.y, 0) / poly.length;
+  const insetRoof = (poly: Poly) => {
+    const pcx = poly.reduce((s: number, p: Point) => s + p.x, 0) / poly.length;
+    const pcy = poly.reduce((s: number, p: Point) => s + p.y, 0) / poly.length;
     const roof = poly.map((p) => ({ x: (p.x - pcx) * 0.74 + pcx, y: (p.y - pcy) * 0.74 + pcy }));
     ctx.fillStyle = roofA;
     ctx.strokeStyle = roofD;
@@ -1118,15 +1119,15 @@ export function drawCathedral(ctx, c) {
   };
   insetRoof(c.nave);
   insetRoof(c.transept);
-  const crx = c.transept.reduce((s, p) => s + p.x, 0) / c.transept.length;
-  const cry = c.transept.reduce((s, p) => s + p.y, 0) / c.transept.length;
+  const crx = c.transept.reduce((s: number, p: Point) => s + p.x, 0) / c.transept.length;
+  const cry = c.transept.reduce((s: number, p: Point) => s + p.y, 0) / c.transept.length;
   ctx.fillStyle = wallL;
   ctx.strokeStyle = wallD;
   ctx.lineWidth = 1.5;
   ctx.fillRect(crx - 5, cry - 5, 10, 10);
   ctx.strokeRect(crx - 5, cry - 5, 10, 10);
 }
-export function drawMarket(ctx, c) {
+export function drawMarket(ctx: CanvasRenderingContext2D, c: Market) {
   const paving = "rgb(224,212,182)";
   const pavingEdge = "rgb(120,108,88)";
   const stallCols = ["rgb(160,92,62)", "rgb(96,118,88)", "rgb(110,100,126)", "rgb(176,144,88)"];
@@ -1156,7 +1157,7 @@ export function drawMarket(ctx, c) {
   ctx.fill();
   ctx.stroke();
 }
-export function drawBarracks(ctx, c) {
+export function drawBarracks(ctx: CanvasRenderingContext2D, c: Barracks) {
   const yardFill = "rgb(168,158,140)";
   const yardEdge = "rgb(70,62,50)";
   const hallFill = "rgb(120,104,86)";
@@ -1208,7 +1209,7 @@ export function drawBarracks(ctx, c) {
     }
   }
 }
-export function drawTower(ctx, t) {
+export function drawTower(ctx: CanvasRenderingContext2D, t: Tower) {
   const cx = t.centre.x, cy = t.centre.y, r = t.radius;
   if (t.lane && t.lane.length >= 2) {
     ctx.strokeStyle = ROAD_COL;
@@ -1249,13 +1250,13 @@ export function drawTower(ctx, t) {
   ctx.fillStyle = "rgba(150,130,210,0.85)";
   ctx.fill();
 }
-export function drawSmallHouse(ctx, centre, size, angle) {
+export function drawSmallHouse(ctx: CanvasRenderingContext2D, centre: Point, size: Pair, angle: number) {
   const [long, short] = size;
   const hl = long / 2;
   const hs = short / 2;
   const ca = Math.cos(angle);
   const sa = Math.sin(angle);
-  const pt = (sx, sy) => ({
+  const pt = (sx: number, sy: number) => ({
     x: centre.x + sx * hl * ca - sy * hs * sa,
     y: centre.y + sx * hl * sa + sy * hs * ca
   });

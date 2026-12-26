@@ -1,17 +1,17 @@
 import { offsetPolyline, pointInPolygon, smoothClosed, smoothPolyline } from "./geometry";
 import { buildHeightField, densifySpine, footprintPolygon } from "./mountains";
 import { Noise2D, hash32, makeRng } from "./rng";
-import type { Scene } from "../types";
+import type { Forest, GenerateOptions, Mountain, NoiseSource, Pair, Point, Poly, Rng, Scene } from "../types";
 
 export const TAU = Math.PI * 2;
-export function closeAlongEdgesRect(curve, e1, e2, x0, y0, rw, rh, side) {
+export function closeAlongEdgesRect(curve: Poly, e1: string, e2: string, x0: number, y0: number, rw: number, rh: number, side: number) {
   const x1 = x0 + rw;
   const y1 = y0 + rh;
   const NW = { x: x0, y: y0 };
   const NE = { x: x1, y: y0 };
   const SE = { x: x1, y: y1 };
   const SW = { x: x0, y: y1 };
-  const cornerBetween = {
+  const cornerBetween: Record<string, Point> = {
     "N,E": NE,
     "E,N": NE,
     "E,S": SE,
@@ -23,7 +23,7 @@ export function closeAlongEdgesRect(curve, e1, e2, x0, y0, rw, rh, side) {
   };
   const cwNext = { N: "E", E: "S", S: "W", W: "N" };
   const ccwNext = { N: "W", W: "S", S: "E", E: "N" };
-  const walk = (nextMap) => {
+  const walk = (nextMap: Record<string, string>) => {
     const result = curve.slice();
     let cur = e2;
     let steps = 0;
@@ -37,7 +37,7 @@ export function closeAlongEdgesRect(curve, e1, e2, x0, y0, rw, rh, side) {
   };
   const cw = walk(cwNext);
   const ccw = walk(ccwNext);
-  const absArea = (poly) => {
+  const absArea = (poly: Poly) => {
     let a = 0;
     for (let i = 0; i < poly.length; i++) {
       const p = poly[i];
@@ -50,7 +50,7 @@ export function closeAlongEdgesRect(curve, e1, e2, x0, y0, rw, rh, side) {
   const smaller = larger === cw ? ccw : cw;
   return side > 0 ? larger : smaller;
 }
-export function makeCoast(rng, noise, w, h, opts) {
+export function makeCoast(rng: Rng, noise: NoiseSource, w: number, h: number, opts: GenerateOptions) {
   const roughness = opts.roughness;
   const octaves = opts.octaves;
   const margin = Math.min(w, h) * 0.55;
@@ -60,7 +60,7 @@ export function makeCoast(rng, noise, w, h, opts) {
   const y1 = h + margin;
   const ew = x1 - x0;
   const eh = y1 - y0;
-  const edgePointExp = (edge, t) => {
+  const edgePointExp = (edge: string, t: number) => {
     switch (edge) {
       case "N":
         return { x: x0 + t * ew, y: y0 };
@@ -77,8 +77,8 @@ export function makeCoast(rng, noise, w, h, opts) {
   const scaleBig = 1.8 / Math.min(w, h);
   const scaleSmall = 9 / Math.min(w, h);
   const SAMPLES = 280;
-  const crossesCanvas = (curve2) => curve2.some((p) => p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h);
-  const wellFramed = (curve2, poly2) => {
+  const crossesCanvas = (curve2: Poly) => curve2.some((p: Point) => p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h);
+  const wellFramed = (curve2: Poly, poly2: Poly) => {
     if (!crossesCanvas(curve2))
       return false;
     const out = Math.min(w, h);
@@ -151,7 +151,7 @@ export function makeCoast(rng, noise, w, h, opts) {
   }
   return { water: poly };
 }
-export function makeLake(rng, noise, w, h, opts) {
+export function makeLake(rng: Rng, noise: NoiseSource, w: number, h: number, opts: GenerateOptions) {
   const roughness = opts.roughness;
   const octaves = opts.octaves;
   const lakeSize = opts.lakeSize ?? 0.3;
@@ -183,7 +183,7 @@ export function makeLake(rng, noise, w, h, opts) {
   }
   return { water: smoothClosed(pts, 3) };
 }
-export function makeRiver(rng, noise, w, h, opts) {
+export function makeRiver(rng: Rng, noise: NoiseSource, w: number, h: number, opts: GenerateOptions) {
   const roughness = opts.roughness;
   const octaves = opts.octaves;
   const riverWidth = opts.riverWidth ?? 0.045;
@@ -195,7 +195,7 @@ export function makeRiver(rng, noise, w, h, opts) {
   } else {
     e2 = edges[(edges.indexOf(e1) + (rng() < 0.5 ? 1 : 3)) % 4];
   }
-  const edgePoint = (edge, t) => {
+  const edgePoint = (edge: string, t: number) => {
     switch (edge) {
       case "N":
         return { x: t * w, y: 0 };
@@ -238,7 +238,7 @@ export function makeRiver(rng, noise, w, h, opts) {
   const width = Math.min(w, h) * riverWidth;
   return { water: offsetPolyline(smoothCentre, width / 2), centreline: smoothCentre, width };
 }
-export function buildMassif(rng, cx, cy, dirAng, len, baseW, peakH) {
+export function buildMassif(rng: Rng, cx: number, cy: number, dirAng: number, len: number, baseW: number, peakH: number) {
   const sx = Math.cos(dirAng), sy = Math.sin(dirAng);
   const px = -sy, py = sx;
   const seed = Math.floor(rng() * 1e9) >>> 0;
@@ -278,7 +278,7 @@ export function buildMassif(rng, cx, cy, dirAng, len, baseW, peakH) {
   }
   return { spines, crag: 0.5, widthVar: 0.8, k: 0.32, seed };
 }
-export function mountainsToRidges(mtns, avoidWater?) {
+export function mountainsToRidges(mtns: Mountain[], avoidWater?: Poly) {
   const ridges = [];
   for (const m of mtns) {
     const field = buildHeightField(m, 8, 44, avoidWater ?? void 0);
@@ -288,7 +288,7 @@ export function mountainsToRidges(mtns, avoidWater?) {
   }
   return ridges;
 }
-export function makeMountainSpine(rng, noise, w, h, opts, cropSize?, anchor?) {
+export function makeMountainSpine(rng: Rng, noise: NoiseSource, w: number, h: number, opts: GenerateOptions, cropSize?: number, anchor?: Point) {
   const rangeLen = opts.rangeLen ?? 0.65;
   const peakCount = Math.floor(opts.peakCount ?? 6);
   const scale = Math.max(0.55, 0.55 + (Math.max(1, peakCount) - 6) / 6 * 0.5);
@@ -339,7 +339,7 @@ export function makeMountainSpine(rng, noise, w, h, opts, cropSize?, anchor?) {
   }
   return { mountains: mtns, ridges: mountainsToRidges(mtns) };
 }
-export function makeMountainSpineOverlay(rng, noise, w, h, opts, side, avoidWater, cropSize?, anchor?) {
+export function makeMountainSpineOverlay(rng: Rng, noise: NoiseSource, w: number, h: number, opts: GenerateOptions, side: string, avoidWater: Poly, cropSize?: number, anchor?: Point) {
   const peakCount = Math.floor(opts.peakCount ?? 6);
   if (peakCount <= 0)
     return { mountains: [], ridges: [] };
@@ -349,7 +349,7 @@ export function makeMountainSpineOverlay(rng, noise, w, h, opts, side, avoidWate
   const cx0 = anchor ? anchor.x : w / 2;
   const cy0 = anchor ? anchor.y : h / 2;
   const half = crop / 2;
-  const along = (t) => 0.2 + 0.6 * t;
+  const along = (t: number) => 0.2 + 0.6 * t;
   const mtns = [];
   const sides = ["N", "E", "S", "W"].filter((s) => side.indexOf(s) >= 0);
   if (!sides.length)
@@ -361,7 +361,7 @@ export function makeMountainSpineOverlay(rng, noise, w, h, opts, side, avoidWate
     const inset = crop * band;
     const nMass = scale > 1.1 ? 2 : 1;
     const inward = horiz ? { x: 0, y: sd === "N" ? 1 : -1 } : { x: sd === "W" ? 1 : -1, y: 0 };
-    const isWet = (x, y) => !!avoidWater && pointInPolygon({ x, y }, avoidWater);
+    const isWet = (x: number, y: number) => !!avoidWater && pointInPolygon({ x, y }, avoidWater);
     for (let i = 0; i < nMass; i++) {
       const t = nMass === 1 ? 0.5 : 0.28 + 0.44 * i;
       let cxm, cym;
@@ -396,10 +396,10 @@ export function makeMountainSpineOverlay(rng, noise, w, h, opts, side, avoidWate
   }
   return { mountains: mtns, ridges: mountainsToRidges(mtns, avoidWater) };
 }
-export function generateLandscape(terrain, seedStr, w, h, opts) {
+export function generateLandscape(terrain: string, seedStr: string, w: number, h: number, opts: GenerateOptions) {
   return generateWith(terrain, seedStr, w, h, opts);
 }
-export function generateWith(terrain, seedStr, w, h, opts) {
+export function generateWith(terrain: string, seedStr: string, w: number, h: number, opts: GenerateOptions) {
   const rng = makeRng(hash32(seedStr + ":" + terrain));
   const noise = new Noise2D(rng);
   const scene: Scene = { terrain, water: null, centreline: null, ridges: null };
@@ -426,10 +426,10 @@ export function generateWith(terrain, seedStr, w, h, opts) {
   scene.forests = placeForests(rng, noise, w, h, scene, baseForest);
   return scene;
 }
-export function isWater(pt, scene) {
+export function isWater(pt: Point, scene: Scene) {
   return scene.water != null && pointInPolygon(pt, scene.water);
 }
-export function isMountain(pt, scene) {
+export function isMountain(pt: Point, scene: Scene) {
   if (!scene.ridges)
     return false;
   for (const ridge of scene.ridges) {
@@ -439,7 +439,7 @@ export function isMountain(pt, scene) {
   return false;
 }
 export const FOOTHILL_MARGIN = 22;
-export function canopyNearMountain(polygon, centre, scene, margin) {
+export function canopyNearMountain(polygon: Poly, centre: Point, scene: Scene, margin: number) {
   if (!scene.ridges || !scene.ridges.length)
     return false;
   for (const p of polygon) {
@@ -454,15 +454,15 @@ export function canopyNearMountain(polygon, centre, scene, margin) {
   }
   return false;
 }
-export function placeForests(rng, noise, w, h, scene, count) {
-  const patches = [];
+export function placeForests(rng: Rng, noise: NoiseSource, w: number, h: number, scene: Scene, count: number) {
+  const patches: Forest[] = [];
   const target = Math.max(1, count);
   const gridN = Math.max(target * 3, 16);
   const cols = Math.max(1, Math.round(Math.sqrt(gridN * w / h)));
   const rows = Math.max(1, Math.round(gridN / cols));
   const cellW = w / cols;
   const cellH = h / rows;
-  const cells = [];
+  const cells: Pair[] = [];
   for (let r = 0; r < rows; r++)
     for (let c = 0; c < cols; c++)
       cells.push([c, r]);
@@ -472,7 +472,7 @@ export function placeForests(rng, noise, w, h, scene, count) {
     cells[i] = cells[j];
     cells[j] = tmp;
   }
-  const waterFracOk = (polygon, centre) => {
+  const waterFracOk = (polygon: Poly, centre: Point) => {
     if (isWater(centre, scene))
       return false;
     let wet = 0;

@@ -1,4 +1,3 @@
-// @ts-nocheck -- wraps engine 1's reconstructed, untyped builders
 /*
  * Engine 1's settlement builder in the same order and on the same random numbers,
  * with two differences:
@@ -12,24 +11,27 @@
 import * as v1 from "../engine1/buildings";
 import { pointInPolygon } from "../engine1/geometry";
 import { buildCostGrid, findOpenTownsite } from "../engine1/roads";
+import type { Plan } from "./extent";
+import type { SeekableRng } from "./rng";
 import { area, BLOCK_CLEARANCE, bridgeRoads, dryCity, dryHouses, dryWalls, Shore } from "./shore";
+import type { Avoid, House, Landmark, LandmarkSwitch, Overrides, Point, Rng, Road, Scene } from "../types";
 
-const CASTLE = { small_city: 0.4, city: 0.6, large_city: 0.8, metropolis: 1 };
-const CATHEDRAL = { small_city: 0.3, city: 0.55, large_city: 0.75, metropolis: 0.9 };
-const BARRACKS = { small_city: 0.3, city: 0.45, large_city: 0.6, metropolis: 0.75 };
-const MARKET_SLOTS = { small_city: 1, city: 1, large_city: 2, metropolis: 3 };
-const MARKET = { small_city: 0.6, city: 0.75, large_city: 0.7, metropolis: 0.7 };
-const WALLS = { small_city: 0.5, city: 0.65, large_city: 0.8, metropolis: 0.9 };
-const SWITCHES = ["walls", "castle", "cathedral", "market", "barracks", "tower"];
+const CASTLE: Record<string, number> = { small_city: 0.4, city: 0.6, large_city: 0.8, metropolis: 1 };
+const CATHEDRAL: Record<string, number> = { small_city: 0.3, city: 0.55, large_city: 0.75, metropolis: 0.9 };
+const BARRACKS: Record<string, number> = { small_city: 0.3, city: 0.45, large_city: 0.6, metropolis: 0.75 };
+const MARKET_SLOTS: Record<string, number> = { small_city: 1, city: 1, large_city: 2, metropolis: 3 };
+const MARKET: Record<string, number> = { small_city: 0.6, city: 0.75, large_city: 0.7, metropolis: 0.7 };
+const WALLS: Record<string, number> = { small_city: 0.5, city: 0.65, large_city: 0.8, metropolis: 0.9 };
+const SWITCHES: LandmarkSwitch[] = ["walls", "castle", "cathedral", "market", "barracks", "tower"];
 
 /** Copy what the later steps change; share the large things they only read. */
 const SHARED = new Set(["water", "centreline", "ridges", "mountains", "forests", "footprint"]);
-function copyScene(scene) {
-  const copy = (v) => (Array.isArray(v) ? v.map(copy) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copy(x)])) : v);
-  return Object.fromEntries(Object.entries(scene).map(([k, v]) => [k, SHARED.has(k) ? v : copy(v)]));
+function copyScene(scene: Scene): Scene {
+  const copy = (v: unknown): unknown => (Array.isArray(v) ? v.map(copy) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copy(x)])) : v);
+  return Object.fromEntries(Object.entries(scene).map(([k, v]) => [k, SHARED.has(k) ? v : copy(v)])) as unknown as Scene;
 }
 
-export function buildSettlement(rng, scene, w, h, size, terrain, overrides, cropSize, plan) {
+export function buildSettlement(rng: SeekableRng, scene: Scene, w: number, h: number, size: string, terrain: string, overrides: Overrides, cropSize: number, plan: Plan) {
   const roads = scene.roads;
   let townSite = roads?.find((r) => r.town_site)?.town_site ?? null;
   if (!townSite) return { houses: [], frame: [] };
@@ -74,9 +76,9 @@ export function buildSettlement(rng, scene, w, h, size, terrain, overrides, crop
     finish(rng, scene, overrides, args, () => {});
     return { houses: scene.houses, frame: frameOf(untrimmed, scene, isCity) };
   }
-  const starts = new Map(), auto = copyScene(scene);
-  finish(rng, auto, { farmDensity: overrides?.farmDensity }, args, (step) => starts.set(step, rng.state));
-  finish(rng, scene, overrides, args, (step) => { if (starts.has(step)) rng.state = starts.get(step); });
+  const starts = new Map<string, number>(), auto = copyScene(scene);
+  finish(rng, auto, { farmDensity: overrides?.farmDensity }, args, (step: string) => starts.set(step, rng.state));
+  finish(rng, scene, overrides, args, (step: string) => { if (starts.has(step)) rng.state = starts.get(step); });
   return { houses: scene.houses, frame: frameOf(untrimmed, auto, isCity) };
 }
 
@@ -84,15 +86,15 @@ export function buildSettlement(rng, scene, w, h, size, terrain, overrides, crop
  * The houses the map is centred on: engine 1's, before any were trimmed, and from the
  * all-automatic town. So the river sits where it always did, whatever is switched on.
  */
-function frameOf(untrimmed, scene, isCity) {
+function frameOf(untrimmed: House[], scene: Scene, isCity: boolean) {
   if (!isCity) return untrimmed;
   const cleared = (scene.landmarks ?? []).map((l) => l.clearPoly).filter((p) => p?.length >= 3);
   return untrimmed.filter((q) => !cleared.some((p) => pointInPolygon(q.centre, p))).concat(scene.houses.filter((q) => !q.polygon));
 }
 
 /** Lanes are laid before houses, and some reach far past the last one. Stop them there. */
-function endLanesAtHouses(roads, houses) {
-  return roads.flatMap((road) => {
+function endLanesAtHouses(roads: Road[], houses: House[]) {
+  return roads.flatMap((road: Road) => {
     if (road.role !== "sub_road") return [road];
     // A long empty stretch ends the lane too, even if it comes back round to other houses.
     let last = -1, empty = 0;
@@ -108,11 +110,14 @@ function endLanesAtHouses(roads, houses) {
   });
 }
 
-function finish(rng, scene, overrides, { townSite, zone, w, h, size, terrain, cropSize, isCity, shore }, step) {
+/** Where and how big: the same for every step. */
+interface Site { townSite: Point; zone: number; w: number; h: number; size: string; terrain: string; cropSize: number; isCity: boolean; shore: Shore | null }
+
+function finish(rng: Rng, scene: Scene, overrides: Overrides, { townSite, zone, w, h, size, terrain, cropSize, isCity, shore }: Site, step: (name: string) => void) {
   if (isCity && scene.footprint?.length >= 3) {
-    const landmarks = scene.landmarks || [], avoid = [];
-    const add = (lm, reach) => { if (!lm) return; landmarks.push(lm); v1.removeHousesIn(scene, lm.clearPoly); if (reach) avoid.push([lm.centre.x, lm.centre.y, zone * reach]); };
-    const roll = (chance) => rng() < chance;
+    const landmarks = scene.landmarks || [], avoid: Avoid[] = [];
+    const add = (lm: Landmark | null, reach: number) => { if (!lm) return; landmarks.push(lm); v1.removeHousesIn(scene, lm.clearPoly); if (reach) avoid.push([lm.centre.x, lm.centre.y, zone * reach]); };
+    const roll = (chance: number) => rng() < chance;
     step("castle"); { const r = roll(CASTLE[size] ?? 0.5); if (overrides?.castle ?? r) add(v1.buildCastle(rng, scene, townSite, zone, w, h, overrides?.castle === true), 0.35); }
     step("cathedral"); { const r = roll(CATHEDRAL[size] ?? 0.4); if (overrides?.cathedral ?? r) add(v1.buildCathedral(rng, scene, townSite, zone, w, h, avoid, overrides?.cathedral === true), 0.25); }
     step("barracks"); { const r = roll(BARRACKS[size] ?? 0.4); if (overrides?.barracks ?? r) add(v1.buildBarracks(rng, scene, townSite, zone, w, h, avoid, overrides?.barracks === true), 0.28); }
