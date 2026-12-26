@@ -56,11 +56,13 @@ Full list of keys:
 
 | Key | Values | Notes |
 | --- | --- | --- |
+| `engine` | `1`, `2` | Which generator draws the map. New maps say `2`. A block without it stays on `1`, the original |
 | `terrain` | `river`, `coastal`, `lake`, `mountain`, `inland` | |
 | `seed` | any text | Same seed → same map |
 | `name` | any text | Title shown on the map |
 | `mode` | `full`, `landscape` | `full` places a settlement; `landscape` is terrain only |
 | `settlement` | `hamlet` … `metropolis` | Settlement size (full mode) |
+| `extent` | `auto`, `small`, `average`, `large`, `classic` | How big the settlement is for its kind (needs `engine: 2`). `auto` lets the seed decide. Without it, the original fixed extent |
 | `size` | pixel size | Output image size override |
 | `scale` | number | Real-world distance the map width represents |
 | `unit` | text | Scale-bar unit (e.g. `miles`, `km`) |
@@ -72,6 +74,10 @@ Full list of keys:
 | `mtnsize` / `peaks` | `0`–`12` | Mountain extent |
 | `roughness`, `octaves` | numbers | Terrain noise tuning |
 | `walls`, `castle`, `temple`, `market`, `barracks`, `tower` | `on` / `off` | Force a landmark on or off |
+
+### Map versions
+
+Maps you made before version 2 look exactly as they did. Under an older river, lake or coastal map there is a **Preview cleaner shoreline** button: the seed, river, roads and streets stay the same, while blocks, houses and walls that strayed into the water come back onto the bank. **Keep it** adds `engine: 2` to the block; **Go back** changes nothing. You can hide the button in settings.
 
 ### Map from note Properties
 

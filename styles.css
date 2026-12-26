@@ -24,6 +24,26 @@
   margin-top: 2px;
 }
 
+.tf-s-upgrade {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: 10px;
+}
+
+.tf-s-upgrade-btn {
+  height: auto;
+  padding: 1px 8px;
+  font-size: inherit;
+}
+
+@media print {
+  .tf-s-upgrade {
+    display: none;
+  }
+}
+
 .tf-s-map-error {
   color: var(--text-error);
 }

@@ -194,7 +194,7 @@ function pinTypesToJson(types) {
   return JSON.stringify(types, null, 2);
 }
 
-// src/rng.ts
+// src/engine1/rng.ts
 function hash32(s) {
   let h = 2166136261 >>> 0;
   for (let i = 0; i < s.length; i++) {
@@ -511,7 +511,7 @@ function clamp01(v) {
   return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
-// src/geometry.ts
+// src/engine1/geometry.ts
 function smoothPolyline(pts, iters = 2) {
   let out = pts;
   for (let k = 0; k < iters; k++) {
@@ -593,7 +593,7 @@ function pointInPolygonNonzero(pt, poly) {
   return wind !== 0;
 }
 
-// src/roads.ts
+// src/engine1/roads.ts
 var GRID_W = 100;
 var GRID_H = 100;
 var MOUNTAIN_COST = 45;
@@ -1624,7 +1624,7 @@ function buildRoadNetwork(rng, scene, w, h, terrain, enabledEdges) {
   return finalize(roads, bridge);
 }
 
-// src/buildings.ts
+// src/engine1/buildings.ts
 var INF2 = Infinity;
 var ZONE_RADIUS_BY_SIZE = {
   hamlet: 90,
@@ -3314,10 +3314,10 @@ function shrinkPolygon(polygon, inset) {
   const n = polygon.length;
   if (n < 3)
     return null;
-  const area = signedArea(polygon);
-  if (area === 0)
+  const area2 = signedArea(polygon);
+  if (area2 === 0)
     return null;
-  const sign = area > 0 ? 1 : -1;
+  const sign = area2 > 0 ? 1 : -1;
   const out = [];
   for (let i = 0; i < n; i++) {
     const prev = polygon[(i - 1 + n) % n];
@@ -3344,7 +3344,7 @@ function shrinkPolygon(polygon, inset) {
   if (out.length < 3)
     return null;
   const newArea = signedArea(out);
-  if (area > 0 !== newArea > 0)
+  if (area2 > 0 !== newArea > 0)
     return null;
   if (Math.abs(newArea) < 8)
     return null;
@@ -3409,8 +3409,8 @@ function fillBlockSolid(block, targetArea, rng) {
     return [left, right];
   };
   const recurse = (poly, depth) => {
-    const area = Math.abs(signedArea(poly));
-    if (area <= targetArea || depth > 10 || poly.length < 3)
+    const area2 = Math.abs(signedArea(poly));
+    if (area2 <= targetArea || depth > 10 || poly.length < 3)
       return [poly];
     const [edgeDir] = longestEdgeDir(poly);
     const [dx, dy] = edgeDir;
@@ -3515,10 +3515,10 @@ function subdivideFootprint(footprint, targetBlockArea, rng, townSite, coreRadiu
     return targetBlockArea * scale;
   };
   const recurse = (poly, depth) => {
-    const area = Math.abs(signedArea(poly));
+    const area2 = Math.abs(signedArea(poly));
     if (depth > 11 || poly.length < 3)
       return [poly];
-    if (area <= localTarget(poly))
+    if (area2 <= localTarget(poly))
       return [poly];
     const edgeDir = longestEdgeDir(poly);
     const [dx, dy] = edgeDir;
@@ -3890,8 +3890,8 @@ function placeHousesCity(rng, scene, w, h, townSite, coreRadius, armLength, targ
   };
   const buildable = [];
   for (const block of rawBlocks) {
-    const area = Math.abs(signedArea(block));
-    if (area < 200)
+    const area2 = Math.abs(signedArea(block));
+    if (area2 < 200)
       continue;
     let perim = 0;
     for (let i = 0; i < block.length; i++) {
@@ -3899,14 +3899,14 @@ function placeHousesCity(rng, scene, w, h, townSite, coreRadius, armLength, targ
       const b = block[(i + 1) % block.length];
       perim += Math.hypot(b.x - a.x, b.y - a.y);
     }
-    if (perim * perim / area > 40)
+    if (perim * perim / area2 > 40)
       continue;
     const cx = block.reduce((s, p) => s + p.x, 0) / block.length;
     const cy = block.reduce((s, p) => s + p.y, 0) / block.length;
     if (blockBlocked(cx, cy))
       continue;
     const dCentre = Math.hypot(cx - townSite.x, cy - townSite.y);
-    buildable.push({ block, cx, cy, dCentre, area });
+    buildable.push({ block, cx, cy, dCentre, area: area2 });
   }
   const parkCount = (_b = PARK_COUNT_BY_SIZE[size]) != null ? _b : 0;
   const parkIds = /* @__PURE__ */ new Set();
@@ -4507,7 +4507,7 @@ function buildCathedral(rng, scene, townSite, coreRadius, w, h, avoid, forced = 
   const nave = [rot(-hl, -hw), rot(hl, -hw), rot(hl, hw), rot(-hl, hw)];
   const transept = [rot(tcx - htw, -htl), rot(tcx + htw, -htl), rot(tcx + htw, htl), rot(tcx - htw, htl)];
   const apse = { pos: rot(-hl, 0), r: naveW * 0.6 };
-  const outline = nave;
+  const outline2 = nave;
   const clearPoly = [];
   for (const p of nave.concat(transept)) {
     const dx = p.x - ccx;
@@ -4515,7 +4515,7 @@ function buildCathedral(rng, scene, townSite, coreRadius, w, h, avoid, forced = 
     const d = Math.hypot(dx, dy) || 1;
     clearPoly.push({ x: p.x + dx / d * 7, y: p.y + dy / d * 7 });
   }
-  return { type: "cathedral", nave, transept, apse, angle, outline, clearPoly, centre: { x: ccx, y: ccy } };
+  return { type: "cathedral", nave, transept, apse, angle, outline: outline2, clearPoly, centre: { x: ccx, y: ccy } };
 }
 function buildMarket(rng, scene, townSite, coreRadius, w, h, avoid, forced = false) {
   const cr = coreRadius;
@@ -5234,7 +5234,7 @@ function buildCityWalls(rng, scene, townSite, coreRadius, size, w, h) {
   return { ring: primary.ring, gates: primary.gates, towers: primary.towers, rings: wallRings };
 }
 
-// src/mountains.ts
+// src/engine1/mountains.ts
 function makeFieldNoise(seed) {
   const perm = new Uint8Array(512);
   const p = new Uint8Array(256);
@@ -5583,7 +5583,7 @@ function footprintPolygon(field, level = 0.04) {
   return bestLoop;
 }
 
-// src/landscape.ts
+// src/engine1/landscape.ts
 var TAU = Math.PI * 2;
 function closeAlongEdgesRect(curve, e1, e2, x0, y0, rw, rh, side) {
   const x1 = x0 + rw;
@@ -6150,7 +6150,7 @@ function placeForests(rng, noise, w, h, scene, count) {
   return patches;
 }
 
-// src/generate.ts
+// src/engine1/generate.ts
 function generateFull(terrain, seedStr, opts) {
   var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k;
   const rng = makeRng(hash32(seedStr + ":" + terrain));
@@ -6608,7 +6608,7 @@ function defaultEdges(rng, scene, w, h, terrain) {
   return e;
 }
 
-// src/render.ts
+// src/engine1/render.ts
 var PALETTE = {
   grassBase: "rgb(155,178,115)",
   grassBright: "rgb(175,195,130)",
@@ -6631,13 +6631,13 @@ function pathPoly(ctx, poly) {
 function bufferPolygon(poly, dist) {
   const n = poly.length;
   const out = [];
-  let area = 0;
+  let area2 = 0;
   for (let i = 0; i < n; i++) {
     const a = poly[i];
     const b = poly[(i + 1) % n];
-    area += (b.x - a.x) * (b.y + a.y);
+    area2 += (b.x - a.x) * (b.y + a.y);
   }
-  const sign = area > 0 ? 1 : -1;
+  const sign = area2 > 0 ? 1 : -1;
   for (let i = 0; i < n; i++) {
     const prev = poly[(i - 1 + n) % n];
     const next = poly[(i + 1) % n];
@@ -6825,9 +6825,9 @@ function drawForests(ctx, scene, excludeZone, extraExclude) {
       if (p.y > maxy)
         maxy = p.y;
     }
-    const area = Math.abs(polyArea(poly));
-    const R = Math.max(7, Math.min(16, Math.sqrt(area) * 0.05));
-    const target = Math.max(6, Math.floor(area / (R * R * 1.4)));
+    const area2 = Math.abs(polyArea(poly));
+    const R = Math.max(7, Math.min(16, Math.sqrt(area2) * 0.05));
+    const target = Math.max(6, Math.floor(area2 / (R * R * 1.4)));
     let s = Math.floor(f.cx * 928371 + f.cy * 1299709) >>> 0 || 1;
     const rand = () => {
       s = s * 1664525 + 1013904223 >>> 0;
@@ -7932,6 +7932,1178 @@ function drawSmallHouse(ctx, centre, size, angle) {
   ctx.stroke();
 }
 
+// src/engine2/rng.ts
+function makeSeekableRng(seed) {
+  let a = seed >>> 0;
+  const next = () => {
+    a = a + 1831565813 >>> 0;
+    let t = a;
+    t = Math.imul(t ^ t >>> 15, 1 | t) >>> 0;
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    t = t >>> 0;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+  return Object.defineProperty(next, "state", { get: () => a, set: (v) => {
+    a = v >>> 0;
+  } });
+}
+
+// src/engine2/extent.ts
+var EXTENTS = ["auto", "small", "average", "large", "classic"];
+var RANGES = {
+  hamlet: { zone: [80, 115], lanes: [1, 3], houses: [3, 11] },
+  village: { zone: [112, 165], lanes: [3, 10], houses: [11, 32] },
+  small_town: { zone: [165, 225], lanes: [8, 15], houses: [28, 70] },
+  town: { zone: [220, 290], lanes: [13, 21], houses: [55, 125] },
+  large_town: { zone: [285, 365], lanes: [18, 30], houses: [100, 230] },
+  // Cities fill their ground with blocks, so only the radius matters.
+  small_city: { zone: [92, 138], lanes: [0, 0], houses: [0, 0] },
+  city: { zone: [138, 192], lanes: [0, 0], houses: [0, 0] },
+  large_city: { zone: [192, 246], lanes: [0, 0], houses: [0, 0] },
+  metropolis: { zone: [246, 298], lanes: [0, 0], houses: [0, 0] }
+};
+function planFor(size, extent, seed) {
+  var _a;
+  const by = (t2, d) => {
+    var _a2;
+    return (_a2 = t2[size]) != null ? _a2 : d;
+  };
+  const arm = (_a = ARM_LENGTH_BY_SIZE[size]) != null ? _a : null;
+  const zone = by(ZONE_RADIUS_BY_SIZE, 150), r = RANGES[size];
+  if (!r || !extent || extent === "classic")
+    return { zone, lanes: by(SUB_ROAD_COUNT_BY_SIZE, 2), houses: by(HOUSE_TARGET_BY_SIZE, 15), arm, grown: false };
+  const rng = makeSeekableRng(hash32(`${seed}:extent`));
+  const roll = rng(), crowd = rng() - 0.5;
+  const t = extent === "small" ? roll * 0.2 : extent === "large" ? 0.8 + roll * 0.2 : extent === "average" ? 0.4 + roll * 0.2 : roll;
+  const at = ([lo, hi], k) => lo + (hi - lo) * Math.max(0, Math.min(1, k));
+  const spread = at(r.zone, t), houses = Math.round(r.houses[0] * Math.pow(r.houses[1] / (r.houses[0] || 1), t) || 0);
+  return { zone: spread, lanes: Math.round(at(r.lanes, t + crowd * 0.5)), houses, arm: arm === null ? null : arm * spread / zone, grown: true };
+}
+
+// src/engine2/shore.ts
+var BLOCK_CLEARANCE = 16;
+var WALL_CLEARANCE = 5;
+var HOUSE_CLEARANCE = 3;
+var CELL = 48;
+var FAR = 96;
+function area(poly) {
+  let a = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length];
+    a += p.x * q.y - q.x * p.y;
+  }
+  return Math.abs(a) / 2;
+}
+function centroid2(poly) {
+  let a = 0, x = 0, y = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length], c = p.x * q.y - q.x * p.y;
+    a += c;
+    x += (p.x + q.x) * c;
+    y += (p.y + q.y) * c;
+  }
+  if (Math.abs(a) < 1e-9)
+    return { ...poly[0] };
+  return { x: x / (3 * a), y: y / (3 * a) };
+}
+var Shore = class {
+  constructor(water) {
+    this.water = water;
+    this.cells = /* @__PURE__ */ new Map();
+    for (let i = 0; i < water.length; i++) {
+      const a = water[i], b = water[(i + 1) % water.length];
+      const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / (CELL / 2)));
+      let last = "";
+      for (let k = 0; k <= n; k++) {
+        const key = `${Math.floor((a.x + (b.x - a.x) * k / n) / CELL)},${Math.floor((a.y + (b.y - a.y) * k / n) / CELL)}`;
+        if (key === last)
+          continue;
+        last = key;
+        const list = this.cells.get(key);
+        if (list) {
+          if (list[list.length - 1] !== i)
+            list.push(i);
+        } else
+          this.cells.set(key, [i]);
+      }
+    }
+  }
+  /** Height above the waterline: positive on land, negative in the water, with the nearest point on the bank. */
+  at(p) {
+    const cx = Math.floor(p.x / CELL), cy = Math.floor(p.y / CELL);
+    let best = FAR, bank = null;
+    for (let y = cy - 2; y <= cy + 2; y++)
+      for (let x = cx - 2; x <= cx + 2; x++) {
+        const list = this.cells.get(`${x},${y}`);
+        if (!list)
+          continue;
+        for (const i of list) {
+          const a = this.water[i], b = this.water[(i + 1) % this.water.length];
+          const ex = b.x - a.x, ey = b.y - a.y, l2 = ex * ex + ey * ey;
+          const t = l2 < 1e-9 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * ex + (p.y - a.y) * ey) / l2));
+          const qx = a.x + ex * t, qy = a.y + ey * t, d = Math.hypot(p.x - qx, p.y - qy);
+          if (d < best) {
+            best = d;
+            bank = { x: qx, y: qy };
+          }
+        }
+      }
+    return { d: pointInPolygonNonzero(p, this.water) ? -best : best, bank };
+  }
+  /** Move a point straight back from the bank until it stands clear of it. */
+  push(p, clear) {
+    let q = p;
+    for (let k = 0; k < 4; k++) {
+      const { d, bank } = this.at(q);
+      if (d >= clear || !bank)
+        return q;
+      let nx = d < 0 ? bank.x - q.x : q.x - bank.x, ny = d < 0 ? bank.y - q.y : q.y - bank.y;
+      const l = Math.hypot(nx, ny);
+      if (l < 1e-6)
+        return q;
+      nx /= l;
+      ny /= l;
+      q = { x: bank.x + nx * (clear + 0.25), y: bank.y + ny * (clear + 0.25) };
+    }
+    return q;
+  }
+  /**
+   * Straight cuts that trim a shape back from the water, deepest intrusion first.
+   * Straight, because a town's waterfront is built that way. Null means there is
+   * no sensible shape left.
+   */
+  cuts(poly, clear, maxCuts = 14) {
+    let cur = poly;
+    const out = [];
+    for (let k = 0; k <= maxCuts; k++) {
+      let worst = clear - 0.75, at = null, hit = null;
+      for (const p of outline(cur, 5)) {
+        const s2 = this.at(p);
+        if (s2.d < worst) {
+          worst = s2.d;
+          at = p;
+          hit = s2;
+        }
+      }
+      if (!at || !hit)
+        return out;
+      if (!hit.bank || k === maxCuts)
+        return null;
+      const s = hit.d < 0 ? -1 : 1, l = Math.hypot(at.x - hit.bank.x, at.y - hit.bank.y);
+      if (l < 1e-6)
+        return null;
+      const n = { x: s * (at.x - hit.bank.x) / l, y: s * (at.y - hit.bank.y) / l };
+      const cut = { x: hit.bank.x + n.x * clear, y: hit.bank.y + n.y * clear, nx: n.x, ny: n.y };
+      out.push(cut);
+      cur = applyCut(cur, cut);
+      if (cur.length < 3)
+        return null;
+    }
+    return null;
+  }
+};
+function applyCut(poly, c) {
+  const out = [];
+  const side = (p) => (p.x - c.x) * c.nx + (p.y - c.y) * c.ny;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length], sa = side(a), sb = side(b);
+    if (sa >= 0)
+      out.push(a);
+    if (sa >= 0 !== sb >= 0) {
+      const t = sa / (sa - sb);
+      out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    }
+  }
+  return out;
+}
+function outline(poly, step) {
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / step));
+    for (let k = 0; k < n; k++)
+      out.push({ x: a.x + (b.x - a.x) * k / n, y: a.y + (b.y - a.y) * k / n });
+  }
+  return out;
+}
+var corners = (h) => {
+  var _a;
+  return (_a = h.polygon) != null ? _a : [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => {
+    const x = u * h.size[0] / 2, y = v * h.size[1] / 2, c = Math.cos(h.angle), s = Math.sin(h.angle);
+    return { x: h.centre.x + x * c - y * s, y: h.centre.y + x * s + y * c };
+  });
+};
+function dryCity(scene, houses, shore) {
+  var _a, _b;
+  const trim = (poly) => {
+    const cuts = shore.cuts(poly, BLOCK_CLEARANCE);
+    if (!cuts)
+      return { cuts: null, poly: null };
+    const cut = cuts.reduce(applyCut, poly);
+    return cuts.length && (cut.length < 3 || area(cut) < Math.max(160, area(poly) * 0.25)) ? { cuts: null, poly: null } : { cuts, poly: cut };
+  };
+  scene.parks = ((_a = scene.parks) != null ? _a : []).map((p) => trim(p).poly).filter((p) => !!p);
+  const blocks = [], out = [];
+  const left = new Set(houses);
+  for (const block of (_b = scene.street_base) != null ? _b : []) {
+    const t = trim(block);
+    if (t.poly && t.cuts && !t.cuts.length) {
+      blocks.push(block);
+      continue;
+    }
+    const mine = [...left].filter((h) => pointInPolygonNonzero(h.centre, block));
+    for (const h of mine)
+      left.delete(h);
+    if (!t.poly || !t.cuts)
+      continue;
+    blocks.push(t.poly);
+    for (const h of mine) {
+      if (!h.polygon)
+        continue;
+      const p = t.cuts.map((c) => ({ ...c, x: c.x + c.nx * 2.2, y: c.y + c.ny * 2.2 })).reduce(applyCut, h.polygon);
+      if (p === h.polygon)
+        out.push(h);
+      else if (p.length >= 3 && area(p) > Math.max(26, area(h.polygon) * 0.35))
+        out.push({ ...h, polygon: p, centre: centroid2(p) });
+    }
+  }
+  scene.street_base = blocks;
+  return houses.filter((h) => left.has(h)).concat(out);
+}
+function dryHouses(houses, shore) {
+  const out = [];
+  const wet = [];
+  const depth = (h) => {
+    let worst = Infinity, bank = null, at = h.centre;
+    for (const p of outline(corners(h), 4)) {
+      const s = shore.at(p);
+      if (s.d < worst) {
+        worst = s.d;
+        bank = s.bank;
+        at = p;
+      }
+    }
+    return { worst, bank, at };
+  };
+  for (const h of houses)
+    (depth(h).worst < HOUSE_CLEARANCE ? wet : out).push(h);
+  for (const h of wet) {
+    let cur = h;
+    for (let k = 0; k < 4 && cur; k++) {
+      const { worst, at } = depth(cur);
+      if (worst >= HOUSE_CLEARANCE - 0.5)
+        break;
+      const to = shore.push(at, HOUSE_CLEARANCE), dx = to.x - at.x, dy = to.y - at.y;
+      const next = { ...cur, centre: { x: cur.centre.x + dx, y: cur.centre.y + dy } };
+      if (cur.polygon)
+        next.polygon = cur.polygon.map((p) => ({ x: p.x + dx, y: p.y + dy }));
+      cur = Math.hypot(next.centre.x - h.centre.x, next.centre.y - h.centre.y) > 26 ? null : next;
+    }
+    if (!cur || depth(cur).worst < HOUSE_CLEARANCE - 1)
+      continue;
+    const r = Math.hypot(...cur.size) / 2;
+    if (out.some((o) => Math.hypot(o.centre.x - cur.centre.x, o.centre.y - cur.centre.y) < (r + Math.hypot(...o.size) / 2) * 0.72))
+      continue;
+    out.push(cur);
+  }
+  return out;
+}
+function dryWalls(walls, shore) {
+  var _a;
+  const fix = (r) => {
+    const moved = r.ring.map((p) => shore.push(p, WALL_CLEARANCE));
+    const ring = [];
+    moved.forEach((p, i) => {
+      ring.push(p);
+      if (r.open && i === moved.length - 1)
+        return;
+      const q = moved[(i + 1) % moved.length], gap = Math.hypot(q.x - p.x, q.y - p.y), n = Math.ceil(gap / 5);
+      for (let k = 1; k < n; k++) {
+        const m = { x: p.x + (q.x - p.x) * k / n, y: p.y + (q.y - p.y) * k / n };
+        if (shore.at(m).d < WALL_CLEARANCE - 2)
+          ring.push(shore.push(m, WALL_CLEARANCE));
+      }
+    });
+    return { ...r, ring, towers: r.towers.map((p) => shore.push(p, WALL_CLEARANCE)), gates: r.gates.map((g) => ({ ...g, pos: shore.push(g.pos, WALL_CLEARANCE) })) };
+  };
+  const rings = ((_a = walls.rings) != null ? _a : [walls]).map(fix);
+  return { ...walls, ...rings[0], rings };
+}
+function bridgeRoads(roads, shore, longest) {
+  const out = [];
+  for (const road of roads) {
+    if (road.class === "bridge" || road.points.length < 2) {
+      out.push(road);
+      continue;
+    }
+    const pts = [];
+    road.points.forEach((p, i) => {
+      const q = road.points[i + 1];
+      pts.push(p);
+      if (q) {
+        const n = Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / 8);
+        for (let k = 1; k < n; k++)
+          pts.push({ x: p.x + (q.x - p.x) * k / n, y: p.y + (q.y - p.y) * k / n });
+      }
+    });
+    const wet = pts.map((p) => shore.at(p).d < -1);
+    if (!wet.some(Boolean)) {
+      out.push(road);
+      continue;
+    }
+    let run = [];
+    const land = () => {
+      if (run.length > 1)
+        out.push({ ...road, points: run });
+      run = [];
+    };
+    for (let i = 0; i < pts.length; i++) {
+      if (!wet[i]) {
+        run.push(pts[i]);
+        continue;
+      }
+      let j = i;
+      while (j < pts.length && wet[j])
+        j++;
+      const a = pts[i - 1], b = pts[j];
+      land();
+      if (a && b && Math.hypot(b.x - a.x, b.y - a.y) <= longest)
+        out.push({ ...road, points: [a, b], class: "bridge", role: "bridge" });
+      i = j - 1;
+    }
+    land();
+  }
+  return out;
+}
+
+// src/engine2/settlement.ts
+var CASTLE = { small_city: 0.4, city: 0.6, large_city: 0.8, metropolis: 1 };
+var CATHEDRAL = { small_city: 0.3, city: 0.55, large_city: 0.75, metropolis: 0.9 };
+var BARRACKS = { small_city: 0.3, city: 0.45, large_city: 0.6, metropolis: 0.75 };
+var MARKET_SLOTS = { small_city: 1, city: 1, large_city: 2, metropolis: 3 };
+var MARKET = { small_city: 0.6, city: 0.75, large_city: 0.7, metropolis: 0.7 };
+var WALLS = { small_city: 0.5, city: 0.65, large_city: 0.8, metropolis: 0.9 };
+var SWITCHES = ["walls", "castle", "cathedral", "market", "barracks", "tower"];
+var SHARED = /* @__PURE__ */ new Set(["water", "centreline", "ridges", "mountains", "forests", "footprint"]);
+function copyScene(scene) {
+  const copy = (v) => Array.isArray(v) ? v.map(copy) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copy(x)])) : v;
+  return Object.fromEntries(Object.entries(scene).map(([k, v]) => [k, SHARED.has(k) ? v : copy(v)]));
+}
+function buildSettlement2(rng, scene, w, h, size, terrain, overrides, cropSize, plan) {
+  var _a, _b;
+  const roads = scene.roads;
+  let townSite = (_b = (_a = roads == null ? void 0 : roads.find((r) => r.town_site)) == null ? void 0 : _a.town_site) != null ? _b : null;
+  if (!townSite)
+    return { houses: [], frame: [] };
+  const { zone, lanes, houses: target, arm } = plan, isCity = arm !== null;
+  const shore = scene.water ? new Shore(scene.water) : null;
+  if (!isCity && terrain === "coastal" && scene.water) {
+    let nearest = scene.water[0], nd = Infinity;
+    for (const p of scene.water) {
+      const d2 = (p.x - townSite.x) ** 2 + (p.y - townSite.y) ** 2;
+      if (d2 < nd) {
+        nd = d2;
+        nearest = p;
+      }
+    }
+    const dmin = Math.hypot(nearest.x - townSite.x, nearest.y - townSite.y), want = zone * 0.5;
+    if (dmin < want) {
+      const ix = townSite.x - nearest.x, iy = townSite.y - nearest.y, il = Math.hypot(ix, iy) || 1, push = want - dmin, m = Math.min(w, h) * 0.06;
+      townSite = { x: Math.max(m, Math.min(w - m, townSite.x + ix / il * push)), y: Math.max(m, Math.min(h - m, townSite.y + iy / il * push)) };
+      for (const road of roads)
+        road.town_site = townSite;
+    }
+  }
+  if (plan.grown && !isCity && scene.forests) {
+    scene.forests = scene.forests.filter((f) => Math.hypot(f.cx - townSite.x, f.cy - townSite.y) - Math.sqrt(area(f.polygon) / Math.PI) * 0.6 > zone * 0.8);
+  }
+  if (!isCity)
+    roads.push(...generateSubRoads(rng, scene, w, h, townSite, zone, lanes, terrain));
+  const place = () => isCity ? placeHousesCity(rng, scene, w, h, townSite, zone, arm, target, terrain, size) : placeHouses(rng, scene, w, h, townSite, zone, target, terrain);
+  let houses = place();
+  if (!houses.length) {
+    const { grid, cellW, cellH } = buildCostGrid(scene, w, h);
+    const moved = findOpenTownsite(rng, grid, w, h, cellW, cellH, scene, terrain);
+    if (moved !== null && (moved.x !== townSite.x || moved.y !== townSite.y)) {
+      townSite = moved;
+      for (const road of roads)
+        road.town_site = townSite;
+      houses = place();
+    }
+  }
+  const untrimmed = houses;
+  if (shore)
+    houses = isCity ? dryCity(scene, houses, shore) : dryHouses(houses, shore);
+  scene.houses = houses;
+  if (plan.grown && !isCity)
+    scene.roads = endLanesAtHouses(roads, houses);
+  if (isCity && terrain === "river" && scene.centreline && scene.water)
+    ensureRiverBridge(rng, scene, w, h);
+  const args = { townSite, zone, w, h, size, terrain, cropSize, isCity, shore };
+  const asked = isCity && SWITCHES.some((k) => (overrides == null ? void 0 : overrides[k]) !== void 0);
+  if (!asked) {
+    finish(rng, scene, overrides, args, () => {
+    });
+    return { houses: scene.houses, frame: frameOf(untrimmed, scene, isCity) };
+  }
+  const starts = /* @__PURE__ */ new Map(), auto = copyScene(scene);
+  finish(rng, auto, { farmDensity: overrides == null ? void 0 : overrides.farmDensity }, args, (step) => starts.set(step, rng.state));
+  finish(rng, scene, overrides, args, (step) => {
+    if (starts.has(step))
+      rng.state = starts.get(step);
+  });
+  return { houses: scene.houses, frame: frameOf(untrimmed, auto, isCity) };
+}
+function frameOf(untrimmed, scene, isCity) {
+  var _a;
+  if (!isCity)
+    return untrimmed;
+  const cleared = ((_a = scene.landmarks) != null ? _a : []).map((l) => l.clearPoly).filter((p) => (p == null ? void 0 : p.length) >= 3);
+  return untrimmed.filter((q) => !cleared.some((p) => pointInPolygon(q.centre, p))).concat(scene.houses.filter((q) => !q.polygon));
+}
+function endLanesAtHouses(roads, houses) {
+  return roads.flatMap((road) => {
+    if (road.role !== "sub_road")
+      return [road];
+    let last = -1, empty = 0;
+    for (let i = 0; i < road.points.length && empty < 95; i++) {
+      const p = road.points[i];
+      if (i)
+        empty += Math.hypot(p.x - road.points[i - 1].x, p.y - road.points[i - 1].y);
+      if (houses.some((q) => Math.hypot(q.centre.x - p.x, q.centre.y - p.y) < 27)) {
+        last = i;
+        empty = 0;
+      }
+    }
+    if (last < 1)
+      return [];
+    let end = last;
+    for (let run = 0; end + 1 < road.points.length && run < 14; end++)
+      run += Math.hypot(road.points[end + 1].x - road.points[end].x, road.points[end + 1].y - road.points[end].y);
+    return [{ ...road, points: road.points.slice(0, end + 1) }];
+  });
+}
+function finish(rng, scene, overrides, { townSite, zone, w, h, size, terrain, cropSize, isCity, shore }, step) {
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n;
+  if (isCity && ((_a = scene.footprint) == null ? void 0 : _a.length) >= 3) {
+    const landmarks = scene.landmarks || [], avoid = [];
+    const add = (lm, reach) => {
+      if (!lm)
+        return;
+      landmarks.push(lm);
+      removeHousesIn(scene, lm.clearPoly);
+      if (reach)
+        avoid.push([lm.centre.x, lm.centre.y, zone * reach]);
+    };
+    const roll = (chance) => rng() < chance;
+    step("castle");
+    {
+      const r2 = roll((_b = CASTLE[size]) != null ? _b : 0.5);
+      if ((_c = overrides == null ? void 0 : overrides.castle) != null ? _c : r2)
+        add(buildCastle(rng, scene, townSite, zone, w, h, (overrides == null ? void 0 : overrides.castle) === true), 0.35);
+    }
+    step("cathedral");
+    {
+      const r2 = roll((_d = CATHEDRAL[size]) != null ? _d : 0.4);
+      if ((_e = overrides == null ? void 0 : overrides.cathedral) != null ? _e : r2)
+        add(buildCathedral(rng, scene, townSite, zone, w, h, avoid, (overrides == null ? void 0 : overrides.cathedral) === true), 0.25);
+    }
+    step("barracks");
+    {
+      const r2 = roll((_f = BARRACKS[size]) != null ? _f : 0.4);
+      if ((_g = overrides == null ? void 0 : overrides.barracks) != null ? _g : r2)
+        add(buildBarracks(rng, scene, townSite, zone, w, h, avoid, (overrides == null ? void 0 : overrides.barracks) === true), 0.28);
+    }
+    for (let i = 0; i < ((_h = MARKET_SLOTS[size]) != null ? _h : 1); i++) {
+      step("market" + i);
+      const r2 = roll((_i = MARKET[size]) != null ? _i : 0.6), want = i === 0 ? (_j = overrides == null ? void 0 : overrides.market) != null ? _j : r2 : (overrides == null ? void 0 : overrides.market) === false ? false : r2;
+      if (want)
+        add(buildMarket(rng, scene, townSite, zone, w, h, avoid, i === 0 && (overrides == null ? void 0 : overrides.market) === true), 0.2);
+    }
+    step("tower");
+    {
+      const r2 = roll(0.45);
+      if ((_k = overrides == null ? void 0 : overrides.tower) != null ? _k : r2)
+        add(buildTower(rng, scene, townSite, zone, w, h, (overrides == null ? void 0 : overrides.tower) === true, cropSize), 0);
+    }
+    scene.landmarks = landmarks;
+    step("walls");
+    const r = roll((_l = WALLS[size]) != null ? _l : 0.7);
+    if ((_m = overrides == null ? void 0 : overrides.walls) != null ? _m : r) {
+      const walls = buildCityWalls(rng, scene, townSite, zone, size, w, h);
+      scene.walls = walls && shore ? dryWalls(walls, shore) : walls;
+    }
+  }
+  if (isCity) {
+    step("ribbon");
+    placeRibbonHouses(rng, scene, townSite, zone, size, w, h, scene.houses);
+  }
+  step("outbuildings");
+  if (size !== "hamlet")
+    placeOutbuildings(rng, scene, townSite, zone, size, w, h);
+  if (shore && scene.outbuildings) {
+    const mills = scene.outbuildings.filter((b) => b.type === "mill");
+    scene.outbuildings = mills.concat(dryHouses(scene.outbuildings.filter((b) => b.type !== "mill"), shore));
+  }
+  step("dock");
+  if (isCity && scene.water) {
+    const dock = buildDock(rng, scene, townSite, zone, size, w, h, terrain);
+    if (dock)
+      scene.dock = dock;
+  }
+  step("farms");
+  placeFarms(rng, scene, townSite, zone, size, w, h, scene.houses, (_n = overrides == null ? void 0 : overrides.farmDensity) != null ? _n : 1);
+}
+
+// src/engine2/generate.ts
+function generateFull2(terrain, seedStr, opts) {
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m;
+  const seed = `${seedStr}:${terrain}`, rng = makeSeekableRng(hash32(seed)), noise = new Noise2D(rng);
+  const fullMode = opts.mode === "full", size = (_a = opts.size) != null ? _a : "town";
+  const OUT = fullMode ? (_b = MAP_SIZE_BY_SIZE[size]) != null ? _b : 1e3 : 1e3, w = fullMode ? OUT + 500 : OUT, h = w;
+  const scene = { terrain, water: null, centreline: null, ridges: null };
+  if (terrain === "coastal")
+    scene.water = makeCoast(rng, noise, w, h, opts).water;
+  else if (terrain === "river") {
+    const r = makeRiver(rng, noise, w, h, opts);
+    scene.water = r.water;
+    scene.centreline = r.centreline;
+    scene.riverWidth = r.width;
+  } else if (terrain === "lake")
+    scene.water = makeLake(rng, noise, w, h, opts).water;
+  else if (terrain === "mountain" && !fullMode)
+    Object.assign(scene, makeMountainSpine(rng, noise, w, h, opts));
+  let townSite = null;
+  scene.roads = [];
+  if (opts.showRoads !== false) {
+    const net = buildRoadNetwork(rng, scene, w, h, terrain, (_c = opts.enabledEdges) != null ? _c : defaultEdges(rng, scene, w, h, terrain));
+    scene.roads = net.roads;
+    townSite = net.townSite;
+  }
+  const anchor = townSite != null ? townSite : { x: w / 2, y: h / 2 }, side = opts.mountainSide;
+  if (terrain !== "mountain" && side && /[NESW]/.test(side))
+    Object.assign(scene, makeMountainSpineOverlay(rng, noise, w, h, opts, side, scene.water, OUT, anchor), { mountainSide: side });
+  else if (terrain === "mountain" && fullMode)
+    Object.assign(scene, makeMountainSpine(rng, noise, w, h, opts, OUT, anchor));
+  const base = terrain === "mountain" ? 5 : terrain === "inland" ? 13 : 12;
+  const count = fullMode ? Math.floor(base * w * h / (OUT * OUT)) : base;
+  if (opts.showForest !== false)
+    scene.forests = placeForests(rng, noise, w, h, scene, count);
+  let frame = [];
+  if (fullMode && scene.roads.length)
+    ({ frame } = buildSettlement2(rng, scene, w, h, size, terrain, opts.overrides, OUT, planFor(size, opts.extent, seed)));
+  const density = (_e = (_d = opts.overrides) == null ? void 0 : _d.forestDensity) != null ? _e : 1;
+  if (scene.forests && density !== 1)
+    scene.forests = thinOrGrow(scene, density, seed, w, h, count);
+  const full = { ...scene, townSite, size, houses: (_f = scene.houses) != null ? _f : [], walls: (_g = scene.walls) != null ? _g : null, landmarks: (_h = scene.landmarks) != null ? _h : [], farms: (_i = scene.farms) != null ? _i : [], outbuildings: (_j = scene.outbuildings) != null ? _j : [], outlanes: (_k = scene.outlanes) != null ? _k : [], dock: (_l = scene.dock) != null ? _l : null };
+  if (fullMode) {
+    frameScene(full, w, h, OUT, frame.map((q) => ({ centre: { ...q.centre } })));
+    if (full.water) {
+      const shore = new Shore(full.water), lots = full.houses.filter((q) => q.polygon), loose = full.houses.filter((q) => !q.polygon);
+      if (scene.water && full.water.length !== scene.water.length && full.street_base)
+        full.houses = dryCity(full, lots, shore).concat(dryHouses(loose, shore));
+      else
+        full.houses = lots.concat(dryHouses(loose, shore));
+      if (full.walls)
+        full.walls = dryWalls(full.walls, shore);
+      full.roads = bridgeRoads(full.roads, shore, ((_m = full.riverWidth) != null ? _m : 60) * 2.2);
+    }
+  }
+  return full;
+}
+function thinOrGrow(scene, density, seed, w, h, count) {
+  var _a, _b, _c, _d, _e, _f;
+  const now = scene.forests, want = Math.round(now.length * density);
+  if (want <= now.length)
+    return now.slice(0, want);
+  const built = [...(_a = scene.houses) != null ? _a : [], ...(_b = scene.outbuildings) != null ? _b : []].flatMap(corners).concat(((_c = scene.farms) != null ? _c : []).flatMap((f) => f.polygon), ((_d = scene.landmarks) != null ? _d : []).flatMap((l) => l.clearPoly), ((_e = scene.outlanes) != null ? _e : []).flatMap((l) => l.points));
+  const out = now.slice(), reach = (f) => Math.sqrt(area(f.polygon) / Math.PI);
+  for (let pass = 0; pass < 4 && out.length < want; pass++) {
+    const rng = makeSeekableRng(hash32(`${seed}:more-woods:${pass}`));
+    for (const f of placeForests(rng, new Noise2D(rng), w, h, scene, count + pass * 4)) {
+      if (out.length >= want)
+        break;
+      if (out.some((o) => Math.hypot(o.cx - f.cx, o.cy - f.cy) < (reach(o) + reach(f)) * 0.75))
+        continue;
+      const r = reach(f) * 1.5;
+      if (built.some((p) => Math.abs(p.x - f.cx) < r && Math.abs(p.y - f.cy) < r && pointInPolygon(p, f.polygon)))
+        continue;
+      if ((_f = scene.farms) == null ? void 0 : _f.some((q) => pointInPolygon({ x: f.cx, y: f.cy }, q.polygon)))
+        continue;
+      out.push(f);
+    }
+  }
+  return out;
+}
+function frameScene(scene, w, h, out, frame) {
+  const houses = frame;
+  if (!houses.length)
+    return;
+  const cxs = [];
+  const cys = [];
+  for (const hh of houses) {
+    let c = hh.centre;
+    if (!c && hh.polygon) {
+      const poly = hh.polygon;
+      c = { x: poly.reduce((s, p) => s + p.x, 0) / poly.length, y: poly.reduce((s, p) => s + p.y, 0) / poly.length };
+    }
+    if (c) {
+      cxs.push(c.x);
+      cys.push(c.y);
+    }
+  }
+  if (!cxs.length)
+    return;
+  const cityCx = cxs.reduce((s, v) => s + v, 0) / cxs.length;
+  const cityCy = cys.reduce((s, v) => s + v, 0) / cys.length;
+  const pickShift = (vals, centre, desired, lo0, hi0) => {
+    const sorted = vals.slice().sort((a, b) => a - b);
+    const nn = sorted.length;
+    const bLo = sorted[Math.floor(nn * 0.02)] - 20;
+    const bHi = sorted[Math.min(nn - 1, Math.ceil(nn * 0.98))] + 20;
+    const fitLo = -bLo;
+    const fitHi = out - bHi;
+    const lo1 = Math.max(lo0, fitLo);
+    const hi1 = Math.min(hi0, fitHi);
+    if (lo1 <= hi1)
+      return Math.max(lo1, Math.min(hi1, desired));
+    const VOID_CAP = 220;
+    const lo2 = Math.max(lo0 - VOID_CAP, fitLo);
+    const hi2 = Math.min(hi0 + VOID_CAP, fitHi);
+    if (lo2 <= hi2)
+      return Math.max(lo2, Math.min(hi2, desired));
+    return Math.max(lo0 - VOID_CAP, Math.min(hi0 + VOID_CAP, desired));
+  };
+  const dx = pickShift(cxs, cityCx, out / 2 - cityCx, out - w, 0);
+  const dy = pickShift(cys, cityCy, out / 2 - cityCy, out - h, 0);
+  if (Math.abs(dx) < 1 && Math.abs(dy) < 1)
+    return;
+  if (scene.water)
+    scene.water = translatePolyline(scene.water, dx, dy);
+  if (scene.centreline)
+    scene.centreline = translatePolyline(scene.centreline, dx, dy);
+  const floodStrips = [];
+  if (scene.terrain === "river" && scene.centreline && scene.centreline.length >= 4 && scene.riverWidth) {
+    const cl = scene.centreline;
+    const inCrop = (p) => p.x >= 0 && p.x <= out && p.y >= 0 && p.y <= out;
+    const headInside = inCrop(cl[0]);
+    const tailInside = inCrop(cl[cl.length - 1]);
+    if (headInside || tailInside) {
+      const reach = out * 1.2;
+      const extendPt = (a, b) => {
+        let hx = a.x - b.x;
+        let hy = a.y - b.y;
+        const hl = Math.hypot(hx, hy) || 1;
+        hx /= hl;
+        hy /= hl;
+        return { x: a.x + hx * reach, y: a.y + hy * reach };
+      };
+      const stripPad = 8;
+      let extended = cl.slice();
+      if (headInside) {
+        const e0 = extendPt(cl[0], cl[1]);
+        floodStrips.push(offsetPolyline([e0, cl[0]], scene.riverWidth / 2 + stripPad));
+        extended = [e0, ...extended];
+      }
+      if (tailInside) {
+        const e1 = extendPt(cl[cl.length - 1], cl[cl.length - 2]);
+        floodStrips.push(offsetPolyline([cl[cl.length - 1], e1], scene.riverWidth / 2 + stripPad));
+        extended = [...extended, e1];
+      }
+      scene.centreline = extended;
+      scene.water = offsetPolyline(extended, scene.riverWidth / 2);
+    }
+  }
+  if (scene.ridges)
+    scene.ridges = scene.ridges.map((r) => translatePolyline(r, dx, dy));
+  if (scene.mountains) {
+    for (const m of scene.mountains) {
+      m.spines = m.spines.map((sp) => sp.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy })));
+      m._field = void 0;
+    }
+  }
+  if (scene.forests) {
+    for (const f of scene.forests) {
+      f.polygon = translatePolyline(f.polygon, dx, dy);
+      f.cx += dx;
+      f.cy += dy;
+    }
+  }
+  let ts = null;
+  if (scene.roads) {
+    for (const road of scene.roads) {
+      road.points = translatePolyline(road.points, dx, dy);
+      if (road.town_site) {
+        road.town_site = { x: road.town_site.x + dx, y: road.town_site.y + dy };
+        ts = road.town_site;
+      }
+    }
+    const waterPoly = scene.water;
+    const inWater = (pt) => !!waterPoly && pointInPolygon(pt, waterPoly);
+    const extendOne = (ptsIn, endIdx) => {
+      let pts = ptsIn;
+      const atStart = endIdx === 0;
+      if (waterPoly) {
+        if (atStart)
+          while (pts.length > 2 && inWater(pts[0]))
+            pts = pts.slice(1);
+        else
+          while (pts.length > 2 && inWater(pts[pts.length - 1]))
+            pts = pts.slice(0, -1);
+      }
+      const end = atStart ? pts[0] : pts[pts.length - 1];
+      const nbr = atStart ? pts[1] : pts[pts.length - 2];
+      const margin = 2;
+      if (end.x <= margin || end.x >= out - margin || end.y <= margin || end.y >= out - margin)
+        return pts;
+      if (ts && Math.hypot(end.x - ts.x, end.y - ts.y) < out * 0.28)
+        return pts;
+      if (inWater(end))
+        return pts;
+      let hx = end.x - nbr.x;
+      let hy = end.y - nbr.y;
+      const hl = Math.hypot(hx, hy) || 1;
+      hx /= hl;
+      hy /= hl;
+      let ex = end.x;
+      let ey = end.y;
+      let steps = 0;
+      let blockedByWater = false;
+      while (ex >= 0 && ex <= out && ey >= 0 && ey <= out && steps < out * 2) {
+        const nx = ex + hx * 8;
+        const ny = ey + hy * 8;
+        if (inWater({ x: nx, y: ny })) {
+          blockedByWater = true;
+          break;
+        }
+        ex = nx;
+        ey = ny;
+        steps++;
+      }
+      if (blockedByWater) {
+        const advanced = Math.hypot(ex - end.x, ey - end.y);
+        if (advanced > 10) {
+          const newEnd2 = { x: ex, y: ey };
+          return atStart ? [newEnd2, ...pts] : [...pts, newEnd2];
+        }
+        return pts;
+      }
+      const newEnd = { x: ex, y: ey };
+      return atStart ? [newEnd, ...pts] : [...pts, newEnd];
+    };
+    const extendToEdge = (pts) => {
+      if (pts.length < 2)
+        return pts;
+      let out2 = extendOne(pts, 0);
+      out2 = extendOne(out2, out2.length - 1);
+      return out2;
+    };
+    for (const road of scene.roads) {
+      if (road.role === "primary" || road.role === "branch") {
+        road.points = extendToEdge(road.points);
+      }
+    }
+    {
+      const edgeM = 6;
+      const reachesEdge = (pts) => {
+        for (const p of pts) {
+          if (p.x <= edgeM || p.x >= out - edgeM || p.y <= edgeM || p.y >= out - edgeM)
+            return true;
+        }
+        return false;
+      };
+      const connected = scene.roads.some(
+        (r) => (r.role === "primary" || r.role === "branch") && reachesEdge(r.points)
+      );
+      if (!connected && ts) {
+        const dirs = [
+          [0, -1, ts.y],
+          // north: distance ts.y
+          [0, 1, out - ts.y],
+          // south
+          [-1, 0, ts.x],
+          // west
+          [1, 0, out - ts.x]
+          // east
+        ];
+        dirs.sort((a, b) => a[2] - b[2]);
+        for (const [hx, hy] of dirs) {
+          const path = [{ x: ts.x, y: ts.y }];
+          let ex = ts.x, ey = ts.y;
+          let ok = true;
+          let reached = false;
+          let guard = 0;
+          while (guard++ < out) {
+            const nx = ex + hx * 8;
+            const ny = ey + hy * 8;
+            if (nx < 0 || nx > out || ny < 0 || ny > out) {
+              reached = true;
+              break;
+            }
+            if (inWater({ x: nx, y: ny })) {
+              ok = false;
+              break;
+            }
+            ex = nx;
+            ey = ny;
+            if (ex <= edgeM || ex >= out - edgeM || ey <= edgeM || ey >= out - edgeM) {
+              path.push({ x: ex, y: ey });
+              reached = true;
+              break;
+            }
+            path.push({ x: ex, y: ey });
+          }
+          if (ok && reached && path.length >= 2) {
+            scene.roads.push({ points: path, class: "arterial", role: "primary", side: "A", town_site: ts });
+            break;
+          }
+        }
+      }
+    }
+  }
+  if (scene.footprint)
+    scene.footprint = translatePolyline(scene.footprint, dx, dy);
+  if (scene.parks)
+    scene.parks = scene.parks.map((p) => translatePolyline(p, dx, dy));
+  if (scene.street_base)
+    scene.street_base = scene.street_base.map((b) => translatePolyline(b, dx, dy));
+  if (scene.farms) {
+    for (const farm of scene.farms) {
+      farm.polygon = translatePolyline(farm.polygon, dx, dy);
+      if (farm.house)
+        farm.house = { x: farm.house.x + dx, y: farm.house.y + dy };
+    }
+  }
+  if (scene.outbuildings) {
+    for (const ob of scene.outbuildings) {
+      ob.centre = { x: ob.centre.x + dx, y: ob.centre.y + dy };
+    }
+  }
+  if (scene.outlanes) {
+    for (const lane of scene.outlanes) {
+      lane.points = translatePolyline(lane.points, dx, dy);
+    }
+  }
+  if (scene.dock) {
+    const d = scene.dock;
+    d.quay = translatePolyline(d.quay, dx, dy);
+    d.jetties = d.jetties.map((j) => translatePolyline(j, dx, dy));
+    d.boats = d.boats.map((b) => ({ ...b, pos: { x: b.pos.x + dx, y: b.pos.y + dy } }));
+    d.warehouses = d.warehouses.map((wh) => translatePolyline(wh, dx, dy));
+    if (d.lane)
+      d.lane = translatePolyline(d.lane, dx, dy);
+    d.shorePt = { x: d.shorePt.x + dx, y: d.shorePt.y + dy };
+  }
+  if (scene.walls) {
+    const wls = scene.walls;
+    if (wls.rings && wls.rings.length) {
+      for (const wr of wls.rings) {
+        wr.ring = translatePolyline(wr.ring, dx, dy);
+        for (const g of wr.gates)
+          g.pos = { x: g.pos.x + dx, y: g.pos.y + dy };
+        wr.towers = wr.towers.map((t) => ({ x: t.x + dx, y: t.y + dy }));
+      }
+      wls.ring = wls.rings[0].ring;
+      wls.gates = wls.rings[0].gates;
+      wls.towers = wls.rings[0].towers;
+    } else {
+      wls.ring = translatePolyline(wls.ring, dx, dy);
+      for (const g of wls.gates)
+        g.pos = { x: g.pos.x + dx, y: g.pos.y + dy };
+      wls.towers = wls.towers.map((t) => ({ x: t.x + dx, y: t.y + dy }));
+    }
+  }
+  if (scene.landmarks) {
+    for (const lm of scene.landmarks) {
+      lm.clearPoly = translatePolyline(lm.clearPoly, dx, dy);
+      lm.centre = { x: lm.centre.x + dx, y: lm.centre.y + dy };
+      if (lm.type === "castle") {
+        lm.bailey = translatePolyline(lm.bailey, dx, dy);
+        lm.keep = translatePolyline(lm.keep, dx, dy);
+        lm.towers = lm.towers.map((t) => ({ x: t.x + dx, y: t.y + dy }));
+        lm.gate = { x: lm.gate.x + dx, y: lm.gate.y + dy };
+        if (lm.approach)
+          lm.approach = translatePolyline(lm.approach, dx, dy);
+      } else if (lm.type === "cathedral") {
+        lm.nave = translatePolyline(lm.nave, dx, dy);
+        lm.transept = translatePolyline(lm.transept, dx, dy);
+        lm.outline = translatePolyline(lm.outline, dx, dy);
+        lm.apse = { pos: { x: lm.apse.pos.x + dx, y: lm.apse.pos.y + dy }, r: lm.apse.r };
+      } else if (lm.type === "market") {
+        lm.plaza = translatePolyline(lm.plaza, dx, dy);
+        lm.stalls = lm.stalls.map((s) => translatePolyline(s, dx, dy));
+        lm.feature = { pos: { x: lm.feature.pos.x + dx, y: lm.feature.pos.y + dy }, r: lm.feature.r };
+      } else if (lm.type === "barracks") {
+        lm.yard = translatePolyline(lm.yard, dx, dy);
+        lm.halls = lm.halls.map((hh) => translatePolyline(hh, dx, dy));
+        lm.drill = { pos: { x: lm.drill.pos.x + dx, y: lm.drill.pos.y + dy }, r: lm.drill.r };
+      } else if (lm.type === "tower") {
+        lm.basePoly = translatePolyline(lm.basePoly, dx, dy);
+        if (lm.lane)
+          lm.lane = translatePolyline(lm.lane, dx, dy);
+      }
+    }
+  }
+  for (const hh of scene.houses || []) {
+    if (hh.polygon)
+      hh.polygon = translatePolyline(hh.polygon, dx, dy);
+    if (hh.centre)
+      hh.centre = { x: hh.centre.x + dx, y: hh.centre.y + dy };
+  }
+  for (const strip of floodStrips) {
+    removeHousesIn(scene, strip);
+    if (scene.outbuildings)
+      scene.outbuildings = scene.outbuildings.filter((ob) => !pointInPolygon(ob.centre, strip));
+  }
+  if (ts)
+    scene.townSite = ts;
+  else if (scene.townSite)
+    scene.townSite = { x: scene.townSite.x + dx, y: scene.townSite.y + dy };
+}
+
+// src/engine2/render.ts
+function drawBase2(ctx, scene, w, h) {
+  var _a;
+  ctx.fillStyle = PALETTE.grassBase;
+  ctx.fillRect(0, 0, w, h);
+  const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) * 0.6);
+  g.addColorStop(0, "rgba(175,195,130,0.55)");
+  g.addColorStop(1, "rgba(175,195,130,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+  if (scene.water) {
+    const water = scene.water;
+    const beachDist = Math.min(w, h) * 0.02;
+    ctx.save();
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.strokeStyle = PALETTE.beach;
+    ctx.lineWidth = beachDist * 2;
+    pathPoly(ctx, water);
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.waterLight;
+    pathPoly(ctx, water);
+    ctx.fill();
+    ctx.clip();
+    ctx.strokeStyle = PALETTE.waterDeep;
+    ctx.lineWidth = Math.min(w, h) * 0.016;
+    pathPoly(ctx, water);
+    ctx.stroke();
+    ctx.restore();
+    ctx.strokeStyle = "rgba(0,0,0,0.45)";
+    ctx.lineWidth = 1.2;
+    pathPoly(ctx, water);
+    ctx.stroke();
+    if (scene.centreline && scene.terrain === "river") {
+      ctx.strokeStyle = "rgba(140,178,198,0.6)";
+      ctx.lineWidth = Math.max(2, Math.min(w, h) * 6e-3);
+      ctx.beginPath();
+      ctx.moveTo(scene.centreline[0].x, scene.centreline[0].y);
+      for (let i = 1; i < scene.centreline.length; i++) {
+        ctx.lineTo(scene.centreline[i].x, scene.centreline[i].y);
+      }
+      ctx.stroke();
+    }
+  }
+  if (scene.mountains && scene.mountains.length) {
+    for (const mtn of scene.mountains)
+      drawContourMountain(ctx, mtn, (_a = scene.water) != null ? _a : void 0);
+  } else if (scene.ridges) {
+    for (const ridge of scene.ridges) {
+      const rings = 4;
+      for (let k = 0; k < rings; k++) {
+        const ring = k === 0 ? ridge : bufferPolygon(ridge, -Math.min(w, h) * 0.012 * k);
+        const shade = 1 - k * 0.12;
+        ctx.fillStyle = `rgba(${Math.round(160 * shade)},${Math.round(144 * shade)},${Math.round(116 * shade)},0.95)`;
+        pathPoly(ctx, ring);
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.mtnOut;
+        ctx.lineWidth = 1;
+        pathPoly(ctx, ring);
+        ctx.stroke();
+      }
+    }
+  }
+}
+function renderFull2(ctx, scene, w, h, title, mapDistance = 8, distanceUnit = "miles", name) {
+  drawBase2(ctx, scene, w, h);
+  let excludeZone;
+  if (scene.footprint && scene.footprint.length >= 3) {
+    excludeZone = bufferPolygon(scene.footprint, 22);
+  } else if (scene.walls && scene.walls.ring && scene.walls.ring.length >= 3) {
+    excludeZone = bufferPolygon(scene.walls.ring, 22);
+  }
+  const dockExclude = scene.dock ? { c: scene.dock.shorePt, r: 46 } : void 0;
+  drawForests(ctx, scene, excludeZone, dockExclude);
+  if (scene.farms && scene.farms.length)
+    drawFarms(ctx, scene.farms);
+  const isCity = scene.street_base && scene.street_base.length || scene.footprint && scene.footprint.length;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  for (const road of scene.roads) {
+    if (road.class === "bridge")
+      continue;
+    const isArterial = road.role === "primary" || road.role === "branch";
+    ctx.strokeStyle = ROAD_COL;
+    ctx.lineWidth = isArterial ? 7 : 4;
+    strokePolyline(ctx, road.points);
+  }
+  if (scene.outlanes && scene.outlanes.length) {
+    ctx.strokeStyle = ROAD_COL;
+    ctx.lineWidth = 4;
+    ctx.save();
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    for (const lane of scene.outlanes) {
+      if (lane.points.length < 2)
+        continue;
+      const p = lane.points;
+      ctx.beginPath();
+      ctx.moveTo(p[0].x, p[0].y);
+      if (p.length === 2) {
+        ctx.lineTo(p[1].x, p[1].y);
+      } else {
+        for (let i = 1; i < p.length - 1; i++) {
+          const mx = (p[i].x + p[i + 1].x) / 2;
+          const my = (p[i].y + p[i + 1].y) / 2;
+          ctx.quadraticCurveTo(p[i].x, p[i].y, mx, my);
+        }
+        ctx.lineTo(p[p.length - 1].x, p[p.length - 1].y);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  if (scene.street_base && scene.street_base.length) {
+    ctx.fillStyle = STREET_COL;
+    for (const block of scene.street_base) {
+      const expanded = bufferPolygon(block, 4);
+      pathPoly(ctx, expanded);
+      ctx.fill();
+    }
+  }
+  if (scene.parks) {
+    ctx.fillStyle = "rgb(150,173,112)";
+    for (const park of scene.parks) {
+      const inner = bufferPolygon(park, -1);
+      pathPoly(ctx, inner);
+      ctx.fill();
+    }
+  }
+  for (const road of scene.roads) {
+    if (road.class !== "bridge")
+      continue;
+    ctx.strokeStyle = "rgb(150,130,98)";
+    ctx.lineWidth = 9;
+    strokePolyline(ctx, road.points);
+    ctx.strokeStyle = "rgba(60,45,30,0.6)";
+    ctx.lineWidth = 1.5;
+    strokePolyline(ctx, road.points);
+  }
+  if (scene.houses && scene.houses.length) {
+    if (isCity) {
+      ctx.fillStyle = "rgba(35,26,18,0.28)";
+      for (const hh of scene.houses) {
+        if (!hh.polygon || hh.polygon.length < 3)
+          continue;
+        ctx.beginPath();
+        ctx.moveTo(hh.polygon[0].x + 1.2, hh.polygon[0].y + 1.6);
+        for (let i = 1; i < hh.polygon.length; i++)
+          ctx.lineTo(hh.polygon[i].x + 1.2, hh.polygon[i].y + 1.6);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.strokeStyle = "rgb(40,28,20)";
+      ctx.lineWidth = 0.7;
+      for (const hh of scene.houses) {
+        if (!hh.polygon || hh.polygon.length < 3)
+          continue;
+        const seed = Math.floor(Math.abs(hh.centre.x * 7.3 + hh.centre.y * 13.7));
+        const [light] = pickRoofColours(seed);
+        ctx.fillStyle = rgbLift(light, 8);
+        pathPoly(ctx, hh.polygon);
+        ctx.fill();
+        ctx.stroke();
+      }
+    } else {
+      for (const hh of scene.houses) {
+        drawSmallHouse(ctx, hh.centre, hh.size, hh.angle);
+      }
+    }
+  }
+  if (scene.outbuildings && scene.outbuildings.length)
+    drawOutbuildings(ctx, scene.outbuildings);
+  if (scene.walls) {
+    const wls = scene.walls;
+    const ringsToDraw = wls.rings && wls.rings.length ? wls.rings : [{ ring: wls.ring, gates: wls.gates, towers: wls.towers, open: false }];
+    for (const wr of ringsToDraw) {
+      if (!wr.ring || wr.ring.length < 2)
+        continue;
+      ctx.strokeStyle = "rgb(120,112,96)";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(wr.ring[0].x, wr.ring[0].y);
+      for (let i = 1; i < wr.ring.length; i++)
+        ctx.lineTo(wr.ring[i].x, wr.ring[i].y);
+      if (!wr.open)
+        ctx.closePath();
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(60,52,40,0.7)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      for (const g of wr.gates) {
+        ctx.fillStyle = STREET_COL;
+        ctx.beginPath();
+        ctx.arc(g.pos.x, g.pos.y, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = "rgb(110,102,86)";
+      ctx.strokeStyle = "rgba(50,44,34,0.8)";
+      ctx.lineWidth = 1;
+      for (const t of wr.towers) {
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+  }
+  if (scene.landmarks) {
+    for (const lm of scene.landmarks) {
+      if (lm.type === "castle")
+        drawCastle(ctx, lm);
+      else if (lm.type === "cathedral")
+        drawCathedral(ctx, lm);
+      else if (lm.type === "market")
+        drawMarket(ctx, lm);
+      else if (lm.type === "barracks")
+        drawBarracks(ctx, lm);
+      else if (lm.type === "tower")
+        drawTower(ctx, lm);
+    }
+  }
+  if (scene.dock)
+    drawDock(ctx, scene.dock);
+  drawVignetteAndTitle(ctx, w, h, name && name.trim() ? name : title, mapDistance, distanceUnit);
+}
+function renderScene2(ctx, scene, w, h, title, mapDistance = 8, distanceUnit = "miles") {
+  drawBase2(ctx, scene, w, h);
+  drawForests(ctx, scene);
+  drawVignetteAndTitle(ctx, w, h, title, mapDistance, distanceUnit);
+}
+
+// src/engines.ts
+var ORIGINAL_ENGINE = 1;
+var LATEST_ENGINE = 2;
+var ENGINES = {
+  1: { generateFull, generateLandscape, renderFull, renderScene },
+  // Landscape-only maps have no town to correct, so they differ only in how the bank is drawn.
+  2: { generateFull: generateFull2, generateLandscape, renderFull: renderFull2, renderScene: renderScene2 }
+};
+var engineFor = (n) => {
+  var _a;
+  return (_a = ENGINES[n != null ? n : ORIGINAL_ENGINE]) != null ? _a : ENGINES[ORIGINAL_ENGINE];
+};
+
 // src/panel.ts
 var TOWN_FORGE_VIEW = "town-forge-preview";
 var TERRAINS = ["inland", "coastal", "river", "lake", "mountain"];
@@ -7969,6 +9141,8 @@ var TownForgePreviewView = class extends import_obsidian.ItemView {
   constructor(leaf, getExportFolder, getTemplateFolder, getPinTypes, getOpenAfterExport, getGroupNotesByType, getEnableZoomMapExport, getShowTroubleshoot, getScaleMultiplier, getDistanceUnit) {
     super(leaf);
     this.state = {
+      engine: LATEST_ENGINE,
+      extent: "auto",
       terrain: "river",
       seed: "frostkey",
       name: "Frostkey",
@@ -8074,6 +9248,13 @@ var TownForgePreviewView = class extends import_obsidian.ItemView {
       seedInput.value = this.state.seed;
       this.markStaleOrRefresh(true);
     };
+    const versionRow = row("Map version");
+    const versions = { [`${LATEST_ENGINE} (current)`]: LATEST_ENGINE, [`${ORIGINAL_ENGINE} (original)`]: ORIGINAL_ENGINE };
+    const versionSelect = dropdown(versionRow, Object.keys(versions), Object.keys(versions).find((k) => versions[k] === this.state.engine), (v) => {
+      this.state.engine = versions[v];
+      this.markStaleOrRefresh(true);
+    });
+    versionSelect.setAttr("aria-label", "Use version 1 to match a map made before version 2 existed");
     sectionLabel("Place");
     dropdown(row("Terrain"), TERRAINS, this.state.terrain, (v) => {
       this.state.terrain = v;
@@ -8096,6 +9277,13 @@ var TownForgePreviewView = class extends import_obsidian.ItemView {
       this.state.settlement = v;
       this.markStaleOrRefresh(true);
     });
+    const extentRow = row("Extent");
+    this.extentRowEl = extentRow;
+    const extentSelect = dropdown(extentRow, [...EXTENTS], this.state.extent, (v) => {
+      this.state.extent = v;
+      this.markStaleOrRefresh(true);
+    });
+    extentSelect.setAttr("aria-label", "How big this settlement is for its kind. Auto lets the seed decide.");
     sectionLabel("Approach roads");
     const roadsRow = row("Edges");
     const autoLab = roadsRow.createEl("label", { cls: "tf-p-auto-label" });
@@ -8312,6 +9500,8 @@ var TownForgePreviewView = class extends import_obsidian.ItemView {
   updateVisibility() {
     const full = this.state.mode === "full";
     this.settlementRowEl.toggleClass("tf-p-hidden", !full);
+    if (this.extentRowEl)
+      this.extentRowEl.toggleClass("tf-p-hidden", !full || this.state.engine === ORIGINAL_ENGINE);
     if (this.dirRowEl)
       this.dirRowEl.toggleClass("tf-p-hidden", this.state.terrain !== "coastal");
     if (this.mtnSideRowEl)
@@ -8372,9 +9562,10 @@ var TownForgePreviewView = class extends import_obsidian.ItemView {
     const edges = s.edgesAuto ? "auto" : ["N", "E", "S", "W"].filter((e) => s.edges[e]).join("") || "none";
     const lines = [
       "Town Forge \u2014 config for support (v1.0.3)",
+      `engine: ${s.engine}`,
       `terrain: ${s.terrain}`,
       `mode: ${s.mode}`,
-      `settlement: ${s.settlement}`,
+      `settlement: ${s.settlement} \xB7 extent: ${s.extent}`,
       `seed: ${s.seed}`,
       `name: ${s.name || "(none)"}`,
       `sea side: ${s.terrain === "coastal" ? s.direction : "n/a"}`,
@@ -8388,11 +9579,13 @@ var TownForgePreviewView = class extends import_obsidian.ItemView {
   }
   codeBlock() {
     const s = this.state;
-    const lines = [`terrain: ${s.terrain}`, `seed: ${s.seed}`, `mode: ${s.mode}`];
+    const lines = [`engine: ${s.engine}`, `terrain: ${s.terrain}`, `seed: ${s.seed}`, `mode: ${s.mode}`];
     if (s.name)
       lines.push(`name: ${s.name}`);
     if (s.mode === "full")
       lines.push(`settlement: ${s.settlement}`);
+    if (s.mode === "full" && s.engine > ORIGINAL_ENGINE)
+      lines.push(`extent: ${s.extent}`);
     if (!s.edgesAuto)
       lines.push(`edges: ${["N", "E", "S", "W"].filter((e) => s.edges[e]).join("") || "none"}`);
     if (s.farm !== 1)
@@ -8852,28 +10045,30 @@ ${body}`;
       this.status.setText("Could not get a 2D canvas context.");
       return;
     }
+    const engine = engineFor(s.engine);
     const t0 = performance.now();
     try {
       if (fullMode) {
-        const full = generateFull(s.terrain, s.seed, {
+        const full = engine.generateFull(s.terrain, s.seed, {
           ...opts,
           mode: "full",
           size: s.settlement,
+          extent: s.extent,
           showForest: true,
           showRoads: true,
           enabledEdges: this.enabledEdges(),
           overrides: this.overrides()
         });
         const baseDist = (_b = SIZE_BASE_DISTANCE[s.settlement]) != null ? _b : LANDSCAPE_BASE_DISTANCE;
-        renderFull(ctx, full, genSize, genSize, s.terrain, baseDist * this.getScaleMultiplier(), this.getDistanceUnit(), s.name);
+        engine.renderFull(ctx, full, genSize, genSize, s.terrain, baseDist * this.getScaleMultiplier(), this.getDistanceUnit(), s.name);
         this.lastFullScene = full;
         this.lastMapSize = genSize;
         const houses = (full.houses || []).length;
         const nm = s.name ? `${s.name} \u2014 ` : "";
         this.status.setText(`${nm}${s.terrain} \xB7 ${s.settlement} \xB7 "${s.seed}" \xB7 ${houses} buildings`);
       } else {
-        const scene = generateLandscape(s.terrain, s.seed, genSize, genSize, opts);
-        renderScene(ctx, scene, genSize, genSize, s.terrain, LANDSCAPE_BASE_DISTANCE * this.getScaleMultiplier(), this.getDistanceUnit());
+        const scene = engine.generateLandscape(s.terrain, s.seed, genSize, genSize, opts);
+        engine.renderScene(ctx, scene, genSize, genSize, s.terrain, LANDSCAPE_BASE_DISTANCE * this.getScaleMultiplier(), this.getDistanceUnit());
         this.lastFullScene = null;
         this.lastMapSize = genSize;
         this.status.setText(`${s.terrain} \xB7 landscape \xB7 "${s.seed}"`);
@@ -8890,6 +10085,25 @@ ${body}`;
     this.contentEl.empty();
   }
 };
+
+// src/upgrade.ts
+function setEngineLine(text, lineStart, lineEnd, engine) {
+  var _a;
+  const lines = text.split("\n");
+  const fence = /^([\s>]*)(`{3,}|~{3,})\s*town-forge\s*$/.exec(((_a = lines[lineStart]) != null ? _a : "").replace(/\r$/, ""));
+  if (!fence)
+    return null;
+  const eol = lines[lineStart].endsWith("\r") ? "\r" : "";
+  const line = `${fence[1]}engine: ${engine}${eol}`;
+  for (let i = lineStart + 1; i < Math.min(lineEnd, lines.length); i++) {
+    if (/^[\s>]*engine\s*:/i.test(lines[i])) {
+      lines[i] = line;
+      return lines.join("\n");
+    }
+  }
+  lines.splice(lineStart + 1, 0, line);
+  return lines.join("\n");
+}
 
 // src/main.ts
 var VALID_TERRAINS = ["inland", "coastal", "river", "lake", "mountain"];
@@ -10679,7 +11893,8 @@ var DEFAULT_SETTINGS = {
   openAfterExport: true,
   groupNotesByType: true,
   enableZoomMapExport: false,
-  showTroubleshoot: false
+  showTroubleshoot: false,
+  offerUpgrade: true
 };
 var SIZE_BASE_DISTANCE = {
   hamlet: 1.5,
@@ -10889,6 +12104,24 @@ function parseConfig(source) {
         config.landmarks[lmKey] = on;
         break;
       }
+      case "engine": {
+        const n = parseInt(value, 10);
+        if (n >= ORIGINAL_ENGINE && n <= LATEST_ENGINE)
+          config.engine = n;
+        else {
+          config.engine = n > LATEST_ENGINE ? LATEST_ENGINE : void 0;
+          errors.push(n > LATEST_ENGINE ? `this map was made with a newer Town Forge (engine ${n}); update the plugin to see it as intended` : `engine must be ${ORIGINAL_ENGINE}\u2013${LATEST_ENGINE} (got "${value}")`);
+        }
+        break;
+      }
+      case "extent": {
+        const v = EXTENTS.find((x) => x === value.toLowerCase());
+        if (v)
+          config.extent = v;
+        else
+          errors.push(`extent must be ${EXTENTS.join("/")} (got "${value}")`);
+        break;
+      }
       case "from":
       case "source":
         break;
@@ -11053,43 +12286,87 @@ var TownForgePlugin = class extends import_obsidian2.Plugin {
     const merged = fmLines.length ? fmLines.join("\n") + "\n" + source : source;
     return { source: merged, errors: extraErrors };
   }
+  // An old map keeps its old look until its owner has seen the new one and chosen it.
+  addUpgradeControls(caption, el, ctx, showOld, showNew) {
+    const bar = caption.createSpan({ cls: "tf-s-upgrade" });
+    const button = (text, act) => {
+      const b = bar.createEl("button", { text, cls: "tf-s-upgrade-btn" });
+      b.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        act();
+      };
+    };
+    const offer = () => {
+      bar.empty();
+      button("Preview cleaner shoreline", () => {
+        showNew();
+        bar.empty();
+        bar.createSpan({ text: "Previewing. The note has not changed." });
+        button("Keep it", () => void this.keepUpgrade(el, ctx, bar));
+        button("Go back", () => {
+          showOld();
+          offer();
+        });
+      });
+    };
+    offer();
+  }
+  async keepUpgrade(el, ctx, bar) {
+    const info = ctx.getSectionInfo(el);
+    const file = this.app.vault.getAbstractFileByPath(ctx.sourcePath);
+    let done = false;
+    if (info && file instanceof import_obsidian2.TFile) {
+      await this.app.vault.process(file, (text) => {
+        const next = setEngineLine(text, info.lineStart, info.lineEnd, LATEST_ENGINE);
+        done = next !== null;
+        return next != null ? next : text;
+      });
+    }
+    if (done)
+      return;
+    bar.empty();
+    bar.createSpan({ text: `Could not edit this block here. Add the line "engine: ${LATEST_ENGINE}" to it yourself.` });
+  }
   renderBlock(source, el, ctx) {
-    var _a, _b, _c, _d, _e;
+    var _a, _b;
     const applied = this.applyPropertyConfig(source, ctx);
     const { config, errors } = parseConfig(applied.source);
     for (const m of applied.errors)
       errors.push(m);
     const wrap = el.createDiv({ cls: "town-forge-map tf-s-map-wrap" });
-    try {
+    const fullMode = config.mode === "full";
+    const genSize = fullMode ? (_a = MAP_SIZE_BY_SIZE[config.settlement]) != null ? _a : 1e3 : config.size;
+    const canvas = wrap.createEl("canvas", { cls: "tf-s-map-canvas" });
+    canvas.width = genSize;
+    canvas.height = genSize;
+    const draw = (engineNumber) => {
+      var _a2, _b2, _c, _d;
+      const engine = engineFor(engineNumber);
+      const canvasCtx = canvas.getContext("2d");
+      if (!canvasCtx)
+        throw new Error("could not get a 2D canvas context.");
       const opts = {
         roughness: config.roughness,
         octaves: config.octaves,
         riverWidth: 0.06,
         lakeSize: 0.3,
         rangeLen: 0.65,
-        peakCount: (_a = config.peaks) != null ? _a : 6,
+        peakCount: (_a2 = config.peaks) != null ? _a2 : 6,
         seaSide: config.seaSide,
         mountainSide: config.mountainSide
       };
-      const fullMode = config.mode === "full";
-      const genSize = fullMode ? (_b = MAP_SIZE_BY_SIZE[config.settlement]) != null ? _b : 1e3 : config.size;
-      const canvas = wrap.createEl("canvas", { cls: "tf-s-map-canvas" });
-      canvas.width = genSize;
-      canvas.height = genSize;
-      const ctx2 = canvas.getContext("2d");
-      if (!ctx2) {
-        wrap.createDiv({ text: "Town Forge: could not get a 2D canvas context." });
-        return;
-      }
-      const baseDist = fullMode ? (_c = SIZE_BASE_DISTANCE[config.settlement]) != null ? _c : LANDSCAPE_BASE_DISTANCE : LANDSCAPE_BASE_DISTANCE;
-      const mapDistance = (_d = config.scale) != null ? _d : baseDist * this.tfSettings.scaleMultiplier;
-      const distanceUnit = (_e = config.unit) != null ? _e : this.tfSettings.distanceUnit;
-      let captionText;
+      const baseDist = fullMode ? (_b2 = SIZE_BASE_DISTANCE[config.settlement]) != null ? _b2 : LANDSCAPE_BASE_DISTANCE : LANDSCAPE_BASE_DISTANCE;
+      const mapDistance = (_c = config.scale) != null ? _c : baseDist * this.tfSettings.scaleMultiplier;
+      const distanceUnit = (_d = config.unit) != null ? _d : this.tfSettings.distanceUnit;
+      canvasCtx.save();
+      canvasCtx.clearRect(0, 0, genSize, genSize);
       if (fullMode) {
-        const full = generateFull(config.terrain, config.seed, {
+        const full = engine.generateFull(config.terrain, config.seed, {
           ...opts,
           mode: "full",
           size: config.settlement,
+          extent: config.extent,
           showForest: true,
           showRoads: true,
           enabledEdges: config.edges,
@@ -11099,16 +12376,24 @@ var TownForgePlugin = class extends import_obsidian2.Plugin {
             forestDensity: config.forest
           }
         });
-        renderFull(ctx2, full, genSize, genSize, config.terrain, mapDistance, distanceUnit, config.name);
-        captionText = `${config.name ? config.name + " \xB7 " : ""}${config.terrain} \xB7 ${config.settlement} \xB7 seed "${config.seed}"`;
+        engine.renderFull(canvasCtx, full, genSize, genSize, config.terrain, mapDistance, distanceUnit, config.name);
       } else {
-        const scene = generateLandscape(config.terrain, config.seed, genSize, genSize, opts);
-        renderScene(ctx2, scene, genSize, genSize, config.terrain, mapDistance, distanceUnit);
-        captionText = `${config.name ? config.name + " \xB7 " : ""}${config.terrain} \xB7 seed "${config.seed}"`;
+        const scene = engine.generateLandscape(config.terrain, config.seed, genSize, genSize, opts);
+        engine.renderScene(canvasCtx, scene, genSize, genSize, config.terrain, mapDistance, distanceUnit);
       }
+      canvasCtx.restore();
+    };
+    const current = (_b = config.engine) != null ? _b : ORIGINAL_ENGINE;
+    if (config.extent && config.extent !== "classic" && current < 2)
+      errors.push("extent needs engine: 2");
+    try {
+      draw(current);
       const caption = wrap.createDiv({ cls: "town-forge-caption tf-s-map-caption" });
-      caption.setText(captionText);
+      caption.createSpan({ text: `${config.name ? config.name + " \xB7 " : ""}${config.terrain} \xB7 ${fullMode ? config.settlement + " \xB7 " : ""}seed "${config.seed}"` });
+      if (this.tfSettings.offerUpgrade && current < LATEST_ENGINE && ["river", "coastal", "lake"].includes(config.terrain))
+        this.addUpgradeControls(caption, el, ctx, () => draw(current), () => draw(LATEST_ENGINE));
     } catch (e) {
+      canvas.remove();
       const err = wrap.createDiv({ cls: "town-forge-error tf-s-map-error" });
       err.setText(`Town Forge error: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -11326,6 +12611,13 @@ var TownForgeSettingTab = class extends import_obsidian2.PluginSettingTab {
         this.plugin.tfSettings.showTroubleshoot = value;
         await this.plugin.saveSettings();
         this.plugin.refreshOpenPanels();
+      })
+    );
+    containerEl.createEl("h3", { text: "Town Forge \u2014 map versions" });
+    new import_obsidian2.Setting(containerEl).setName("Offer the new shoreline on older maps").setDesc("Older maps by a river, lake or coast get a small button under them to preview version 2. They keep their original look unless you choose to keep the new one.").addToggle(
+      (toggle) => toggle.setValue(this.plugin.tfSettings.offerUpgrade).onChange(async (value) => {
+        this.plugin.tfSettings.offerUpgrade = value;
+        await this.plugin.saveSettings();
       })
     );
   }

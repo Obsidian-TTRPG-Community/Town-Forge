@@ -1,100 +1,93 @@
-import { MAP_SIZE_BY_SIZE, buildSettlement, removeHousesIn } from "./buildings";
-import { offsetPolyline, pointInPolygon } from "./geometry";
-import { makeCoast, makeLake, makeMountainSpine, makeMountainSpineOverlay, makeRiver, placeForests } from "./landscape";
-import { Noise2D, hash32, makeRng } from "./rng";
-import { buildRoadNetwork, waterSideOfPoint } from "./roads";
-import type { Scene } from "./types";
+// @ts-nocheck -- wraps engine 1's reconstructed, untyped builders
+/*
+ * Engine 2. Same seed, same river, same roads, same streets as engine 1, with a
+ * clean shoreline and settings that only change what they say they change.
+ */
+import { removeHousesIn } from "../engine1/buildings";
+import { offsetPolyline, pointInPolygon } from "../engine1/geometry";
+import { defaultEdges, translatePolyline } from "../engine1/generate";
+import { makeCoast, makeLake, makeMountainSpine, makeMountainSpineOverlay, makeRiver, placeForests } from "../engine1/landscape";
+import { hash32, Noise2D } from "../engine1/rng";
+import { buildRoadNetwork } from "../engine1/roads";
+import { MAP_SIZE_BY_SIZE } from "../engine1/buildings";
+import type { Scene } from "../types";
+import { planFor } from "./extent";
+import { makeSeekableRng } from "./rng";
+import { bridgeRoads, buildSettlement } from "./settlement";
+import { area, corners, dryCity, dryHouses, dryWalls, Shore } from "./shore";
 
 export function generateFull(terrain, seedStr, opts) {
-  const rng = makeRng(hash32(seedStr + ":" + terrain));
-  const noise = new Noise2D(rng);
-  const fullMode = opts.mode === "full";
-  const size = opts.size ?? "town";
-  const OUT = fullMode ? MAP_SIZE_BY_SIZE[size] ?? 1e3 : 1e3;
-  const w = fullMode ? OUT + 500 : OUT;
-  const h = w;
+  const seed = `${seedStr}:${terrain}`, rng = makeSeekableRng(hash32(seed)), noise = new Noise2D(rng);
+  const fullMode = opts.mode === "full", size = opts.size ?? "town";
+  const OUT = fullMode ? MAP_SIZE_BY_SIZE[size] ?? 1e3 : 1e3, w = fullMode ? OUT + 500 : OUT, h = w;
   const scene: Scene = { terrain, water: null, centreline: null, ridges: null };
-  if (terrain === "coastal") {
-    scene.water = makeCoast(rng, noise, w, h, opts).water;
-  } else if (terrain === "river") {
-    const r = makeRiver(rng, noise, w, h, opts);
-    scene.water = r.water;
-    scene.centreline = r.centreline;
-    scene.riverWidth = r.width;
-  } else if (terrain === "lake") {
-    scene.water = makeLake(rng, noise, w, h, opts).water;
-  } else if (terrain === "mountain") {
-    if (!fullMode) {
-      const m = makeMountainSpine(rng, noise, w, h, opts);
-      scene.mountains = m.mountains;
-      scene.ridges = m.ridges;
-    }
-  }
-  const mtnSide = opts.mountainSide;
-  let roads = [];
+  if (terrain === "coastal") scene.water = makeCoast(rng, noise, w, h, opts).water;
+  else if (terrain === "river") { const r = makeRiver(rng, noise, w, h, opts); scene.water = r.water; scene.centreline = r.centreline; scene.riverWidth = r.width; }
+  else if (terrain === "lake") scene.water = makeLake(rng, noise, w, h, opts).water;
+  else if (terrain === "mountain" && !fullMode) Object.assign(scene, makeMountainSpine(rng, noise, w, h, opts));
+
   let townSite = null;
+  scene.roads = [];
   if (opts.showRoads !== false) {
-    const enabled = opts.enabledEdges ?? defaultEdges(rng, scene, w, h, terrain);
-    const net = buildRoadNetwork(rng, scene, w, h, terrain, enabled);
-    roads = net.roads;
+    const net = buildRoadNetwork(rng, scene, w, h, terrain, opts.enabledEdges ?? defaultEdges(rng, scene, w, h, terrain));
+    scene.roads = net.roads;
     townSite = net.townSite;
   }
-  if (terrain !== "mountain" && mtnSide && /[NESW]/.test(mtnSide)) {
-    const anchor = townSite ?? { x: w / 2, y: h / 2 };
-    const m = makeMountainSpineOverlay(rng, noise, w, h, opts, mtnSide, scene.water, OUT, anchor);
-    scene.mountains = m.mountains;
-    scene.ridges = m.ridges;
-    scene.mountainSide = mtnSide;
-  } else if (terrain === "mountain" && fullMode) {
-    const anchor = townSite ?? { x: w / 2, y: h / 2 };
-    const m = makeMountainSpine(rng, noise, w, h, opts, OUT, anchor);
-    scene.mountains = m.mountains;
-    scene.ridges = m.ridges;
-  }
-  const baseForest = terrain === "mountain" ? 5 : terrain === "inland" ? 13 : 12;
-  let forestCount = baseForest;
+  const anchor = townSite ?? { x: w / 2, y: h / 2 }, side = opts.mountainSide;
+  if (terrain !== "mountain" && side && /[NESW]/.test(side)) Object.assign(scene, makeMountainSpineOverlay(rng, noise, w, h, opts, side, scene.water, OUT, anchor), { mountainSide: side });
+  else if (terrain === "mountain" && fullMode) Object.assign(scene, makeMountainSpine(rng, noise, w, h, opts, OUT, anchor));
+
+  // The town is always laid out among the normal woods, whatever the slider says.
+  // Engine 1 let the slider change the random numbers the town was built from, so
+  // one more copse could move every house.
+  const base = terrain === "mountain" ? 5 : terrain === "inland" ? 13 : 12;
+  const count = fullMode ? Math.floor((base * w * h) / (OUT * OUT)) : base;
+  if (opts.showForest !== false) scene.forests = placeForests(rng, noise, w, h, scene, count);
+
+  let frame = [];
+  if (fullMode && scene.roads.length) ({ frame } = buildSettlement(rng, scene, w, h, size, terrain, opts.overrides, OUT, planFor(size, opts.extent, seed)));
+  const density = opts.overrides?.forestDensity ?? 1;
+  if (scene.forests && density !== 1) scene.forests = thinOrGrow(scene, density, seed, w, h, count);
+
+  const full = { ...scene, townSite, size, houses: scene.houses ?? [], walls: scene.walls ?? null, landmarks: scene.landmarks ?? [], farms: scene.farms ?? [], outbuildings: scene.outbuildings ?? [], outlanes: scene.outlanes ?? [], dock: scene.dock ?? null };
   if (fullMode) {
-    const areaRatio = w * h / (OUT * OUT);
-    forestCount = Math.floor(baseForest * areaRatio * 1);
-  }
-  const forestMul = opts.overrides?.forestDensity;
-  if (forestMul !== void 0)
-    forestCount = Math.round(forestCount * forestMul);
-  if (opts.showForest !== false && forestCount > 0) {
-    scene.forests = placeForests(rng, noise, w, h, scene, forestCount);
-  }
-  scene.roads = roads;
-  let houses = [];
-  if (fullMode && roads.length) {
-    houses = buildSettlement(rng, scene, w, h, size, terrain, opts.overrides, OUT);
-    roads = scene.roads;
-  }
-  const full = {
-    ...scene,
-    roads,
-    townSite,
-    size,
-    houses: scene.houses ?? houses,
-    footprint: scene.footprint,
-    parks: scene.parks,
-    street_base: scene.street_base,
-    walls: scene.walls ?? null,
-    landmarks: scene.landmarks ?? [],
-    farms: scene.farms ?? [],
-    outbuildings: scene.outbuildings ?? [],
-    outlanes: scene.outlanes ?? [],
-    dock: scene.dock ?? null
-  };
-  if (fullMode) {
-    recenterSceneOnCity(full, w, h, OUT);
+    // Framing moves houses in place, so hand it separate copies of the ones it only measures.
+    frameScene(full, w, h, OUT, frame.map((q) => ({ centre: { ...q.centre } })));
+    if (full.water) {
+      // Framing can lengthen a river that stopped short of the edge, so check once more.
+      const shore = new Shore(full.water), lots = full.houses.filter((q) => q.polygon), loose = full.houses.filter((q) => !q.polygon);
+      if (scene.water && full.water.length !== scene.water.length && full.street_base) full.houses = dryCity(full, lots, shore).concat(dryHouses(loose, shore));
+      else full.houses = lots.concat(dryHouses(loose, shore));
+      if (full.walls) full.walls = dryWalls(full.walls, shore);
+      full.roads = bridgeRoads(full.roads, shore, (full.riverWidth ?? 60) * 2.2);
+    }
   }
   return full;
 }
-export function translatePolyline(pts, dx, dy) {
-  return pts.map((p) => ({ x: p.x + dx, y: p.y + dy }));
+
+/** Fewer woods: drop some, moving none. More: keep them all and plant new ones where nothing stands. */
+function thinOrGrow(scene, density, seed, w, h, count) {
+  const now = scene.forests, want = Math.round(now.length * density);
+  if (want <= now.length) return now.slice(0, want);
+  const built = [...(scene.houses ?? []), ...(scene.outbuildings ?? [])].flatMap(corners).concat((scene.farms ?? []).flatMap((f) => f.polygon), (scene.landmarks ?? []).flatMap((l) => l.clearPoly), (scene.outlanes ?? []).flatMap((l) => l.points));
+  const out = now.slice(), reach = (f) => Math.sqrt(area(f.polygon) / Math.PI);
+  for (let pass = 0; pass < 4 && out.length < want; pass++) {
+    const rng = makeSeekableRng(hash32(`${seed}:more-woods:${pass}`));
+    for (const f of placeForests(rng, new Noise2D(rng), w, h, scene, count + pass * 4)) {
+      if (out.length >= want) break;
+      if (out.some((o) => Math.hypot(o.cx - f.cx, o.cy - f.cy) < (reach(o) + reach(f)) * 0.75)) continue;
+      const r = reach(f) * 1.5;
+      if (built.some((p) => Math.abs(p.x - f.cx) < r && Math.abs(p.y - f.cy) < r && pointInPolygon(p, f.polygon))) continue;
+      if (scene.farms?.some((q) => pointInPolygon({ x: f.cx, y: f.cy }, q.polygon))) continue;
+      out.push(f);
+    }
+  }
+  return out;
 }
-export function recenterSceneOnCity(scene, w, h, out = 1e3) {
-  const houses = scene.houses || [];
+
+/** Engine 1's framing, except that it frames on `frame` rather than on whichever houses are left. */
+function frameScene(scene, w, h, out, frame) {
+  const houses = frame;
   if (!houses.length)
     return;
   const cxs = [];
@@ -402,7 +395,7 @@ export function recenterSceneOnCity(scene, w, h, out = 1e3) {
       }
     }
   }
-  for (const hh of houses) {
+  for (const hh of scene.houses || []) {
     if (hh.polygon)
       hh.polygon = translatePolyline(hh.polygon, dx, dy);
     if (hh.centre)
@@ -417,46 +410,4 @@ export function recenterSceneOnCity(scene, w, h, out = 1e3) {
     scene.townSite = ts;
   else if (scene.townSite)
     scene.townSite = { x: scene.townSite.x + dx, y: scene.townSite.y + dy };
-}
-export function edgeMidpoint(edge, w, h) {
-  const inset = 0.12;
-  switch (edge) {
-    case "N":
-      return { x: w * 0.5, y: h * inset };
-    case "S":
-      return { x: w * 0.5, y: h * (1 - inset) };
-    case "E":
-      return { x: w * (1 - inset), y: h * 0.5 };
-    default:
-      return { x: w * inset, y: h * 0.5 };
-  }
-}
-export function defaultEdges(rng, scene, w, h, terrain) {
-  const dirs = ["N", "E", "S", "W"];
-  const e = {};
-  for (const k of dirs)
-    e[k] = rng() < 0.6;
-  if (!Object.values(e).some(Boolean)) {
-    e[dirs[Math.floor(rng() * 4)]] = true;
-  }
-  if (terrain === "river" && scene.centreline && scene.centreline.length >= 2) {
-    const bankOf = {};
-    const byBank = { A: [], B: [] };
-    for (const k of dirs) {
-      const b = waterSideOfPoint(edgeMidpoint(k, w, h), scene, w, h);
-      bankOf[k] = b;
-      byBank[b].push(k);
-    }
-    if (byBank.A.length && byBank.B.length) {
-      const enabledBanks = new Set(dirs.filter((k) => e[k]).map((k) => bankOf[k]));
-      for (const bank of ["A", "B"]) {
-        if (!enabledBanks.has(bank)) {
-          const cand = byBank[bank];
-          const pick2 = cand[Math.floor(rng() * cand.length)];
-          e[pick2] = true;
-        }
-      }
-    }
-  }
-  return e;
 }

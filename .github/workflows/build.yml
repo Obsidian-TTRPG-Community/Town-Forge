@@ -25,6 +25,9 @@ jobs:
         run: npm run typecheck
         continue-on-error: true
 
+      - name: Test (old maps must not move)
+        run: npm test
+
       - name: Build plugin
         run: npm run build
 

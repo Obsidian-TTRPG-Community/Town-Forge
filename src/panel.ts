@@ -1,11 +1,9 @@
 import { ItemView, MarkdownView, Notice, TFile, normalizePath } from "obsidian";
 import { buildMarkersFile, builtinName, collectSlots } from "./markers";
-import { MAP_SIZE_BY_SIZE } from "./buildings";
-import { generateFull } from "./generate";
+import { engineFor, LATEST_ENGINE, MAP_SIZE_BY_SIZE, ORIGINAL_ENGINE } from "./engines";
 import { LANDSCAPE_BASE_DISTANCE, SIZE_BASE_DISTANCE } from "./main";
-import { renderFull, renderScene } from "./render";
-import { generateLandscape } from "./landscape";
-import type { MapState, PinType, Scene } from "./types";
+import { EXTENTS } from "./engine2/extent";
+import type { Extent, MapState, PinType, Scene } from "./types";
 
 export const TOWN_FORGE_VIEW = "town-forge-preview";
 export const TERRAINS = ["inland", "coastal", "river", "lake", "mountain"];
@@ -78,6 +76,7 @@ export const TownForgePreviewView = class extends ItemView {
   mountainSlider: HTMLInputElement;
   dirRowEl: HTMLDivElement;
   settlementRowEl: HTMLDivElement;
+  extentRowEl: HTMLDivElement;
   mtnSideRowEl: HTMLDivElement;
   landmarksRowEl: HTMLDivElement;
   landmarksSection: HTMLDivElement;
@@ -85,6 +84,8 @@ export const TownForgePreviewView = class extends ItemView {
   constructor(leaf, getExportFolder, getTemplateFolder, getPinTypes, getOpenAfterExport, getGroupNotesByType, getEnableZoomMapExport, getShowTroubleshoot, getScaleMultiplier, getDistanceUnit) {
     super(leaf);
     this.state = {
+      engine: LATEST_ENGINE,
+      extent: "auto",
       terrain: "river",
       seed: "frostkey",
       name: "Frostkey",
@@ -192,6 +193,13 @@ export const TownForgePreviewView = class extends ItemView {
       seedInput.value = this.state.seed;
       this.markStaleOrRefresh(true);
     };
+    const versionRow = row("Map version");
+    const versions = { [`${LATEST_ENGINE} (current)`]: LATEST_ENGINE, [`${ORIGINAL_ENGINE} (original)`]: ORIGINAL_ENGINE };
+    const versionSelect = dropdown(versionRow, Object.keys(versions), Object.keys(versions).find((k) => versions[k] === this.state.engine), (v) => {
+      this.state.engine = versions[v];
+      this.markStaleOrRefresh(true);
+    });
+    versionSelect.setAttr("aria-label", "Use version 1 to match a map made before version 2 existed");
     sectionLabel("Place");
     dropdown(row("Terrain"), TERRAINS, this.state.terrain, (v) => {
       this.state.terrain = v;
@@ -214,6 +222,13 @@ export const TownForgePreviewView = class extends ItemView {
       this.state.settlement = v;
       this.markStaleOrRefresh(true);
     });
+    const extentRow = row("Extent");
+    this.extentRowEl = extentRow;
+    const extentSelect = dropdown(extentRow, [...EXTENTS], this.state.extent, (v: Extent) => {
+      this.state.extent = v;
+      this.markStaleOrRefresh(true);
+    });
+    extentSelect.setAttr("aria-label", "How big this settlement is for its kind. Auto lets the seed decide.");
     sectionLabel("Approach roads");
     const roadsRow = row("Edges");
     const autoLab = roadsRow.createEl("label", { cls: "tf-p-auto-label" });
@@ -431,6 +446,8 @@ export const TownForgePreviewView = class extends ItemView {
   updateVisibility() {
     const full = this.state.mode === "full";
     this.settlementRowEl.toggleClass("tf-p-hidden", !full);
+    if (this.extentRowEl)
+      this.extentRowEl.toggleClass("tf-p-hidden", !full || this.state.engine === ORIGINAL_ENGINE);
     if (this.dirRowEl)
       this.dirRowEl.toggleClass("tf-p-hidden", this.state.terrain !== "coastal");
     if (this.mtnSideRowEl)
@@ -491,9 +508,10 @@ export const TownForgePreviewView = class extends ItemView {
     const edges = s.edgesAuto ? "auto" : ["N", "E", "S", "W"].filter((e) => s.edges[e]).join("") || "none";
     const lines = [
       "Town Forge \u2014 config for support (v1.0.3)",
+      `engine: ${s.engine}`,
       `terrain: ${s.terrain}`,
       `mode: ${s.mode}`,
-      `settlement: ${s.settlement}`,
+      `settlement: ${s.settlement} \xB7 extent: ${s.extent}`,
       `seed: ${s.seed}`,
       `name: ${s.name || "(none)"}`,
       `sea side: ${s.terrain === "coastal" ? s.direction : "n/a"}`,
@@ -507,11 +525,13 @@ export const TownForgePreviewView = class extends ItemView {
   }
   codeBlock() {
     const s = this.state;
-    const lines = [`terrain: ${s.terrain}`, `seed: ${s.seed}`, `mode: ${s.mode}`];
+    const lines = [`engine: ${s.engine}`, `terrain: ${s.terrain}`, `seed: ${s.seed}`, `mode: ${s.mode}`];
     if (s.name)
       lines.push(`name: ${s.name}`);
     if (s.mode === "full")
       lines.push(`settlement: ${s.settlement}`);
+    if (s.mode === "full" && s.engine > ORIGINAL_ENGINE)
+      lines.push(`extent: ${s.extent}`);
     if (!s.edgesAuto)
       lines.push(`edges: ${["N", "E", "S", "W"].filter((e) => s.edges[e]).join("") || "none"}`);
     if (s.farm !== 1)
@@ -971,28 +991,30 @@ ${body}`;
       this.status.setText("Could not get a 2D canvas context.");
       return;
     }
+    const engine = engineFor(s.engine);
     const t0 = performance.now();
     try {
       if (fullMode) {
-        const full = generateFull(s.terrain, s.seed, {
+        const full = engine.generateFull(s.terrain, s.seed, {
           ...opts,
           mode: "full",
           size: s.settlement,
+          extent: s.extent,
           showForest: true,
           showRoads: true,
           enabledEdges: this.enabledEdges(),
           overrides: this.overrides()
         });
         const baseDist = SIZE_BASE_DISTANCE[s.settlement] ?? LANDSCAPE_BASE_DISTANCE;
-        renderFull(ctx, full, genSize, genSize, s.terrain, baseDist * this.getScaleMultiplier(), this.getDistanceUnit(), s.name);
+        engine.renderFull(ctx, full, genSize, genSize, s.terrain, baseDist * this.getScaleMultiplier(), this.getDistanceUnit(), s.name);
         this.lastFullScene = full;
         this.lastMapSize = genSize;
         const houses = (full.houses || []).length;
         const nm = s.name ? `${s.name} \u2014 ` : "";
         this.status.setText(`${nm}${s.terrain} \xB7 ${s.settlement} \xB7 "${s.seed}" \xB7 ${houses} buildings`);
       } else {
-        const scene = generateLandscape(s.terrain, s.seed, genSize, genSize, opts);
-        renderScene(ctx, scene, genSize, genSize, s.terrain, LANDSCAPE_BASE_DISTANCE * this.getScaleMultiplier(), this.getDistanceUnit());
+        const scene = engine.generateLandscape(s.terrain, s.seed, genSize, genSize, opts);
+        engine.renderScene(ctx, scene, genSize, genSize, s.terrain, LANDSCAPE_BASE_DISTANCE * this.getScaleMultiplier(), this.getDistanceUnit());
         this.lastFullScene = null;
         this.lastMapSize = genSize;
         this.status.setText(`${s.terrain} \xB7 landscape \xB7 "${s.seed}"`);

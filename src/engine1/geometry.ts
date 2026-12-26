@@ -1,4 +1,4 @@
-import type { Point, Poly } from "./types";
+import type { Point, Poly } from "../types";
 
 export function smoothPolyline(pts: Poly, iters = 2): Poly {
   let out = pts;

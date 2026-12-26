@@ -7,6 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Map versions.** A block can now say which generator draws it with `engine: 1` or
+  `engine: 2`. New maps from the panel say `2`. Blocks without the line stay on `1`,
+  so **every existing map looks exactly as it did**. The panel has a Map version
+  choice for matching an older map.
+- **Real variety in settlement size**, after feedback that they felt alike. Each size
+  now has a range, picked by the seed or set with `extent: small`, `average` or
+  `large`, and the sizes climb steadily. Typical building counts, before and after:
+
+  | Settlement | Before | After | After, most maps |
+  | --- | --- | --- | --- |
+  | Village | 13 | 18 | 12–27 |
+  | Small town | 16 | 42 | 29–59 |
+  | Town | 25 | 77 | 55–107 |
+  | Large town | 35 | 136 | 98–176 |
+  | Small city | 642 | 474 | 273–704 |
+  | City | 1,069 | 929 | 613–1,364 |
+
+  Towns used to run out of lanes long before they reached their intended size. New
+  maps from the panel use `extent: auto`. Blocks without the line, including older
+  maps moved to engine 2, keep the town they had.
+- A **Preview cleaner shoreline** button under older river, lake and coastal maps. It
+  changes the note only if you choose to keep the result. Can be turned off in
+  settings.
+- `npm test`, which compares 203 maps with fingerprints taken from 1.2.4.
+
+### Fixed (engine 2 only)
+
+- City streets, houses, parks and walls no longer spill over the water. Blocks are cut
+  back to the bank and walls follow it.
+- Village houses that overhung the bank step back from it.
+- Roads that ran across a river without a bridge get one.
+- Stray slivers in the beach and shallows at tight river bends.
+
+### Changed (engine 2 only)
+
+- The forest slider adds or removes woods without moving anything else. It used to
+  rearrange the whole town.
+- Switching a landmark on or off no longer changes the rest of the town, apart from
+  the ground the landmark stands on, and no longer shifts the map in its frame.
+
 ## [1.2.4] - 2026-08-17
 
 ### Fixed

@@ -1,11 +1,11 @@
-import { Notice, Plugin, PluginSettingTab, Setting } from "obsidian";
+import { Notice, Plugin, PluginSettingTab, Setting, TFile } from "obsidian";
+import type { MarkdownPostProcessorContext } from "obsidian";
 import { BUILDING_IMAGES, BUILDING_KEY } from "./buildingkey";
 import { TOWN_FORGE_VIEW, TownForgePreviewView } from "./panel";
 import { DEFAULT_PIN_TYPES, newCustomPinType, parsePinTypesJson, pinTypesToJson } from "./pintypes";
-import { MAP_SIZE_BY_SIZE } from "./buildings";
-import { generateFull } from "./generate";
-import { renderFull, renderScene } from "./render";
-import { generateLandscape } from "./landscape";
+import { engineFor, LATEST_ENGINE, MAP_SIZE_BY_SIZE, ORIGINAL_ENGINE } from "./engines";
+import { EXTENTS } from "./engine2/extent";
+import { setEngineLine } from "./upgrade";
 import type { MapConfig, TownForgeSettings } from "./types";
 
 export const VALID_TERRAINS = ["inland", "coastal", "river", "lake", "mountain"];
@@ -41,7 +41,8 @@ export const DEFAULT_SETTINGS = {
   openAfterExport: true,
   groupNotesByType: true,
   enableZoomMapExport: false,
-  showTroubleshoot: false
+  showTroubleshoot: false,
+  offerUpgrade: true
 };
 export const SIZE_BASE_DISTANCE = {
   hamlet: 1.5,
@@ -256,6 +257,24 @@ export function parseConfig(source) {
         config.landmarks[lmKey] = on;
         break;
       }
+      case "engine": {
+        const n = parseInt(value, 10);
+        if (n >= ORIGINAL_ENGINE && n <= LATEST_ENGINE)
+          config.engine = n;
+        else {
+          config.engine = n > LATEST_ENGINE ? LATEST_ENGINE : void 0;
+          errors.push(n > LATEST_ENGINE ? `this map was made with a newer Town Forge (engine ${n}); update the plugin to see it as intended` : `engine must be ${ORIGINAL_ENGINE}\u2013${LATEST_ENGINE} (got "${value}")`);
+        }
+        break;
+      }
+      case "extent": {
+        const v = EXTENTS.find((x) => x === value.toLowerCase());
+        if (v)
+          config.extent = v;
+        else
+          errors.push(`extent must be ${EXTENTS.join("/")} (got "${value}")`);
+        break;
+      }
       case "from":
       case "source":
         break;
@@ -426,13 +445,57 @@ export const TownForgePlugin = class extends Plugin {
     const merged = fmLines.length ? fmLines.join("\n") + "\n" + source : source;
     return { source: merged, errors: extraErrors };
   }
+  // An old map keeps its old look until its owner has seen the new one and chosen it.
+  addUpgradeControls(caption: HTMLElement, el: HTMLElement, ctx: MarkdownPostProcessorContext, showOld: () => void, showNew: () => void) {
+    const bar = caption.createSpan({ cls: "tf-s-upgrade" });
+    const button = (text: string, act: () => void) => {
+      const b = bar.createEl("button", { text, cls: "tf-s-upgrade-btn" });
+      b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); act(); };
+    };
+    const offer = () => {
+      bar.empty();
+      button("Preview cleaner shoreline", () => {
+        showNew();
+        bar.empty();
+        bar.createSpan({ text: "Previewing. The note has not changed." });
+        button("Keep it", () => void this.keepUpgrade(el, ctx, bar));
+        button("Go back", () => { showOld(); offer(); });
+      });
+    };
+    offer();
+  }
+  async keepUpgrade(el: HTMLElement, ctx: MarkdownPostProcessorContext, bar: HTMLElement) {
+    const info = ctx.getSectionInfo(el);
+    const file = this.app.vault.getAbstractFileByPath(ctx.sourcePath);
+    let done = false;
+    if (info && file instanceof TFile) {
+      await this.app.vault.process(file, (text) => {
+        const next = setEngineLine(text, info.lineStart, info.lineEnd, LATEST_ENGINE);
+        done = next !== null;
+        return next ?? text;
+      });
+    }
+    if (done)
+      return;
+    bar.empty();
+    bar.createSpan({ text: `Could not edit this block here. Add the line "engine: ${LATEST_ENGINE}" to it yourself.` });
+  }
   renderBlock(source, el, ctx) {
     const applied = this.applyPropertyConfig(source, ctx);
     const { config, errors } = parseConfig(applied.source);
     for (const m of applied.errors)
       errors.push(m);
     const wrap = el.createDiv({ cls: "town-forge-map tf-s-map-wrap" });
-    try {
+    const fullMode = config.mode === "full";
+    const genSize = fullMode ? MAP_SIZE_BY_SIZE[config.settlement] ?? 1e3 : config.size;
+    const canvas = wrap.createEl("canvas", { cls: "tf-s-map-canvas" });
+    canvas.width = genSize;
+    canvas.height = genSize;
+    const draw = (engineNumber: number) => {
+      const engine = engineFor(engineNumber);
+      const canvasCtx = canvas.getContext("2d");
+      if (!canvasCtx)
+        throw new Error("could not get a 2D canvas context.");
       const opts = {
         roughness: config.roughness,
         octaves: config.octaves,
@@ -443,25 +506,17 @@ export const TownForgePlugin = class extends Plugin {
         seaSide: config.seaSide,
         mountainSide: config.mountainSide
       };
-      const fullMode = config.mode === "full";
-      const genSize = fullMode ? MAP_SIZE_BY_SIZE[config.settlement] ?? 1e3 : config.size;
-      const canvas = wrap.createEl("canvas", { cls: "tf-s-map-canvas" });
-      canvas.width = genSize;
-      canvas.height = genSize;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) {
-        wrap.createDiv({ text: "Town Forge: could not get a 2D canvas context." });
-        return;
-      }
       const baseDist = fullMode ? SIZE_BASE_DISTANCE[config.settlement] ?? LANDSCAPE_BASE_DISTANCE : LANDSCAPE_BASE_DISTANCE;
       const mapDistance = config.scale ?? baseDist * this.tfSettings.scaleMultiplier;
       const distanceUnit = config.unit ?? this.tfSettings.distanceUnit;
-      let captionText;
+      canvasCtx.save();
+      canvasCtx.clearRect(0, 0, genSize, genSize);
       if (fullMode) {
-        const full = generateFull(config.terrain, config.seed, {
+        const full = engine.generateFull(config.terrain, config.seed, {
           ...opts,
           mode: "full",
           size: config.settlement,
+          extent: config.extent,
           showForest: true,
           showRoads: true,
           enabledEdges: config.edges,
@@ -471,16 +526,25 @@ export const TownForgePlugin = class extends Plugin {
             forestDensity: config.forest
           }
         });
-        renderFull(ctx, full, genSize, genSize, config.terrain, mapDistance, distanceUnit, config.name);
-        captionText = `${config.name ? config.name + " \xB7 " : ""}${config.terrain} \xB7 ${config.settlement} \xB7 seed "${config.seed}"`;
+        engine.renderFull(canvasCtx, full, genSize, genSize, config.terrain, mapDistance, distanceUnit, config.name);
       } else {
-        const scene = generateLandscape(config.terrain, config.seed, genSize, genSize, opts);
-        renderScene(ctx, scene, genSize, genSize, config.terrain, mapDistance, distanceUnit);
-        captionText = `${config.name ? config.name + " \xB7 " : ""}${config.terrain} \xB7 seed "${config.seed}"`;
+        const scene = engine.generateLandscape(config.terrain, config.seed, genSize, genSize, opts);
+        engine.renderScene(canvasCtx, scene, genSize, genSize, config.terrain, mapDistance, distanceUnit);
       }
+      canvasCtx.restore();
+    };
+    const current = config.engine ?? ORIGINAL_ENGINE;
+    if (config.extent && config.extent !== "classic" && current < 2)
+      errors.push("extent needs engine: 2");
+    try {
+      draw(current);
       const caption = wrap.createDiv({ cls: "town-forge-caption tf-s-map-caption" });
-      caption.setText(captionText);
+      caption.createSpan({ text: `${config.name ? config.name + " \xB7 " : ""}${config.terrain} \xB7 ${fullMode ? config.settlement + " \xB7 " : ""}seed "${config.seed}"` });
+      // Only maps with water look different, so only those are offered the change.
+      if (this.tfSettings.offerUpgrade && current < LATEST_ENGINE && ["river", "coastal", "lake"].includes(config.terrain))
+        this.addUpgradeControls(caption, el, ctx, () => draw(current), () => draw(LATEST_ENGINE));
     } catch (e) {
+      canvas.remove();
       const err = wrap.createDiv({ cls: "town-forge-error tf-s-map-error" });
       err.setText(`Town Forge error: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -698,6 +762,13 @@ export const TownForgeSettingTab = class extends PluginSettingTab {
         this.plugin.tfSettings.showTroubleshoot = value;
         await this.plugin.saveSettings();
         this.plugin.refreshOpenPanels();
+      })
+    );
+    containerEl.createEl("h3", { text: "Town Forge \u2014 map versions" });
+    new Setting(containerEl).setName("Offer the new shoreline on older maps").setDesc("Older maps by a river, lake or coast get a small button under them to preview version 2. They keep their original look unless you choose to keep the new one.").addToggle(
+      (toggle) => toggle.setValue(this.plugin.tfSettings.offerUpgrade).onChange(async (value) => {
+        this.plugin.tfSettings.offerUpgrade = value;
+        await this.plugin.saveSettings();
       })
     );
   }

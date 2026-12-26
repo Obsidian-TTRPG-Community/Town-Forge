@@ -1,7 +1,7 @@
 import { offsetPolyline, pointInPolygon, smoothClosed, smoothPolyline } from "./geometry";
 import { buildHeightField, densifySpine, footprintPolygon } from "./mountains";
 import { Noise2D, hash32, makeRng } from "./rng";
-import type { Scene } from "./types";
+import type { Scene } from "../types";
 
 export const TAU = Math.PI * 2;
 export function closeAlongEdgesRect(curve, e1, e2, x0, y0, rw, rh, side) {

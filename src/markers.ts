@@ -1,5 +1,5 @@
 import { SCALE_REFERENCE_HOUSES } from "./pintypes";
-import { hash32, makeRng } from "./rng";
+import { hash32, makeRng } from "./engine1/rng";
 
 export function pointInPoly3(p, poly) {
   let inside = false;

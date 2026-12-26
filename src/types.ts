@@ -19,6 +19,9 @@
  */
 export type Unmodelled = any;
 
+export type { Extent } from "./engine2/extent";
+import type { Extent } from "./engine2/extent";
+
 /** A 2D point. The single most common shape in the codebase. */
 export interface Point {
   x: number;
@@ -50,6 +53,9 @@ export interface EdgeFlags {
  * rather than a union.
  */
 export interface MapState {
+  /** Which generator draws the map; see engines.ts. */
+  engine: number;
+  extent: Extent;
   terrain: string;
   seed: string;
   name: string;
@@ -118,6 +124,7 @@ export interface TownForgeSettings {
   groupNotesByType: boolean;
   enableZoomMapExport: boolean;
   showTroubleshoot: boolean;
+  offerUpgrade: boolean;
 }
 
 /**
@@ -127,6 +134,10 @@ export interface TownForgeSettings {
  * optional here.
  */
 export interface MapConfig {
+  /** Absent on every map made before engine 2, which therefore stays on engine 1. */
+  engine?: number;
+  /** How far the settlement spreads (engine 2). Absent means engine 1's fixed extent. */
+  extent?: Extent;
   terrain: string;
   seed: string;
   size: number;

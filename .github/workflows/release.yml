@@ -24,6 +24,9 @@ jobs:
       - name: Install dependencies
         run: npm ci || npm install
 
+      - name: Test (old maps must not move)
+        run: npm test
+
       - name: Build plugin
         run: npm run build
 
